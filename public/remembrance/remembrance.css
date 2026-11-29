@@ -120,9 +120,14 @@ body::after {
     width: 100%;
     overflow: hidden;       /* keeps slideshow clean */
     z-index: 1;             /* no longer blocks page */
-    /* center-top so wide group photos don't crop the subjects' heads off */
-    background-position: center top;
-    background-size: cover;
+    /* contain: show the WHOLE photo, never crop it. The slideshow holds
+       131 photos in mixed orientations (49 portrait, 44 landscape, 38
+       square) in a wide 65vh box — cover cropped most of them, including
+       the subjects' heads off the bench photo. Letterboxed on black. */
+    background-position: center;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-color: #000;
     transition: opacity 2.5s ease, transform 15s ease;
     opacity: 0;
 }
