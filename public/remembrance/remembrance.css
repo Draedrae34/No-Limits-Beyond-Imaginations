@@ -120,7 +120,8 @@ body::after {
     width: 100%;
     overflow: hidden;       /* keeps slideshow clean */
     z-index: 1;             /* no longer blocks page */
-    background-position: center;
+    /* center-top so wide group photos don't crop the subjects' heads off */
+    background-position: center top;
     background-size: cover;
     transition: opacity 2.5s ease, transform 15s ease;
     opacity: 0;

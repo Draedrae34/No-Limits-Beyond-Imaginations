@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import { getSessionFromReq, setSessionCookie, clearSessionCookie, isSessionConfigured } from '../src/utils/session.js';
 
 dotenv.config({ path: path.join(process.cwd(), '.env.local') });
 dotenv.config();
@@ -27,13 +28,13 @@ function getAction(req) {
 }
 
 function setAuthCookie(res) {
-  const isProd = process.env.NODE_ENV === 'production';
-  const secure = isProd ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `nlbl_auth=authenticated; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${secure}`);
+  // Signed HMAC session cookie (workshop_session). Returns false when
+  // SESSION_SECRET is unset — login must fail closed in that case.
+  return setSessionCookie(res, 'workshop-admin');
 }
 
 function clearAuthCookie(res) {
-  res.setHeader('Set-Cookie', 'nlbl_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+  clearSessionCookie(res);
 }
 
 function getConfiguredPassword() {
@@ -106,21 +107,6 @@ function handleLogout(res) {
   return res.status(200).json({ success: true, message: 'Logged out.' });
 }
 
-function handleLogin(res, password) {
-  const configuredPassword = getConfiguredPassword();
-
-  if (!configuredPassword) {
-    return res.status(500).json({ success: false, message: 'Workshop password is not configured. Set WORKSHOP_PASSWORD.' });
-  }
-
-  if (!safeCompare(password, configuredPassword)) {
-    return res.status(401).json({ success: false, message: 'Invalid password.' });
-  }
-
-  setAuthCookie(res);
-  return res.status(200).json({ success: true, message: 'Authenticated.' });
-}
-
 export default function handler(req, res) {
   const origin = req.headers.origin;
   if (origin) {
@@ -138,8 +124,10 @@ export default function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    const cookies = req.headers.cookie || '';
-    const authenticated = cookies.split(';').some((c) => c.trim() === 'nlbl_auth=authenticated');
+    // The session cookie is HMAC-signed; an unsigned or expired cookie
+    // never counts as authenticated. When SESSION_SECRET is unset,
+    // getSessionFromReq() always returns null (fail closed).
+    const authenticated = Boolean(getSessionFromReq(req));
     return res.status(200).json({ authenticated });
   }
 
@@ -160,7 +148,26 @@ export default function handler(req, res) {
       return res.status(400).json({ success: false, message: 'Invalid auth action.' });
     }
 
-    return handleLogin(res, password);
+    // Fail closed: without SESSION_SECRET no signed session can be
+    // issued, so a correct password must not log anyone in.
+    const configuredPassword = getConfiguredPassword();
+
+    if (!configuredPassword) {
+      return res.status(500).json({ success: false, message: 'Workshop password is not configured. Set WORKSHOP_PASSWORD.' });
+    }
+
+    if (!safeCompare(password, configuredPassword)) {
+      return res.status(401).json({ success: false, message: 'Invalid password.' });
+    }
+
+    if (!isSessionConfigured()) {
+      return res.status(500).json({ success: false, message: 'Workshop sessions are not configured. Set SESSION_SECRET.' });
+    }
+
+    if (!setAuthCookie(res)) {
+      return res.status(500).json({ success: false, message: 'Could not create a workshop session.' });
+    }
+    return res.status(200).json({ success: true, message: 'Authenticated.' });
   }
 
   if (req.method === 'DELETE') {

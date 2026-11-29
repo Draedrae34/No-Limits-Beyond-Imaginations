@@ -1,9 +1,16 @@
-import { verifyAdmin } from '../src/utils/auth.js';
+import { verifyAdmin } from '../../src/utils/auth.js';
 import { auditLog } from '../../src/utils/audit.js';
 import { allowRequest } from '../../src/utils/rate_limiter.js';
+import { getLilMysticSystemPrompt, buildLilMysticCreativeReply } from '../../src/lil-mystic-persona.js';
 
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
-const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
+// Lil Mystic's brain is LOCAL: an Ollama-compatible endpoint on the owner's
+// own computer. No API key anywhere in this path — a local Ollama needs
+// none. The workshop server must run on the same machine as Ollama for the
+// default localhost URL to work: a Vercel-hosted workshop cannot reach a
+// model on a home computer, so run the workshop locally (vercel dev / node)
+// when using the local brain.
+const LIL_MYSTIC_BASE_URL = (process.env.LIL_MYSTIC_BASE_URL || 'http://localhost:11434/v1').replace(/\/$/, '');
+const LIL_MYSTIC_MODEL = process.env.LIL_MYSTIC_MODEL || 'qwen2.5:7b';
 
 function sendSSE(res, event, data) {
   res.write(`event: ${event}\n`);
@@ -15,7 +22,9 @@ export default async function handler(req, res) {
     if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).end();
 
     if (!(await verifyAdmin(req))) {
-      return res.status(403).json({ success: false, error: 'Authentication required' });
+      // 401 (not 403) so the workshop client redirects to the login page,
+      // matching /api/agent's behaviour for an expired session.
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     }
 
     // Rate limiting by IP
@@ -43,57 +52,69 @@ export default async function handler(req, res) {
       if (m) messages = [{ role: 'user', content: m }];
     }
 
+    // Lil Mystic always answers in persona: prepend her system prompt unless
+    // the caller already supplied one. The canned fallback below only sees
+    // the user/assistant turns — the system prompt's own keywords (video,
+    // code, beats...) would otherwise hijack its keyword matching.
+    if (!messages.some((m) => m?.role === 'system')) {
+      messages.unshift({ role: 'system', content: getLilMysticSystemPrompt() });
+    }
+    const conversationText = messages
+      .filter((m) => m?.role !== 'system')
+      .map((m) => m.content)
+      .join('\n');
+
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
-    if (!OPENAI_API_KEY) {
-      // Fallback: send single canned reply and finish
-      const { buildLilMysticCreativeReply } = await import('../src/lil-mystic-persona.js');
-      const reply = buildLilMysticCreativeReply(messages.map(m => m.content).join('\n'));
+    // Local brain streaming request (Ollama OpenAI-compatible endpoint).
+    // If the local endpoint is down or errors, fall back to a single canned
+    // persona reply instead of failing the stream.
+    let localResp = null;
+    try {
+      localResp = await fetch(`${LIL_MYSTIC_BASE_URL}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: LIL_MYSTIC_MODEL,
+          messages,
+          max_tokens: 800,
+          temperature: 0.9,
+          stream: true
+        }),
+      });
+      if (!localResp.ok || !localResp.body) {
+        const txt = await localResp.text().catch(() => '');
+        console.error('Local model stream failed:', localResp.status, txt.slice(0, 200));
+        await auditLog(req, (await verifyAdmin(req) ? 'admin' : 'unknown'), 'ai.stream.error', { status: localResp.status, text: txt.slice(0, 200) }).catch(()=>{});
+        localResp = null;
+      }
+    } catch (err) {
+      console.error('Local model stream error:', err?.message || err);
+      localResp = null;
+    }
+
+    if (!localResp) {
+      const reply = buildLilMysticCreativeReply(conversationText);
       sendSSE(res, 'token', { token: reply });
       await auditLog(req, (await verifyAdmin(req) ? 'admin' : 'unknown'), 'ai.stream.fallback', { replyLength: String((reply||'').length) }).catch(()=>{});
-      sendSSE(res, 'done', { success: true });
+      sendSSE(res, 'done', { success: true, brain: 'fallback' });
       return res.end();
     }
 
-    // Build OpenAI streaming request
-    const openaiResp = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${OPENAI_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: OPENAI_MODEL,
-        messages,
-        max_tokens: 800,
-        temperature: 0.9,
-        stream: true
-      }),
-    });
-
-    if (!openaiResp.ok || !openaiResp.body) {
-      const txt = await openaiResp.text();
-      console.error('OpenAI stream failed:', openaiResp.status, txt);
-      await auditLog(req, (await verifyAdmin(req) ? 'admin' : 'unknown'), 'ai.stream.error', { status: openaiResp.status, text: txt }).catch(()=>{});
-      sendSSE(res, 'error', { error: 'OpenAI stream failed' });
-      sendSSE(res, 'done', { success: false });
-      return res.end();
-    }
-
-    const reader = openaiResp.body.getReader();
+    const reader = localResp.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
 
-    // Read chunks from OpenAI and forward token deltas as SSE tokens
+    // Read chunks from the local model and forward token deltas as SSE tokens
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
 
-      // OpenAI streams with lines prefixed by 'data: '
+      // Ollama streams with lines prefixed by 'data: ' (OpenAI-compatible)
       let lines = buffer.split(/\n/);
       buffer = lines.pop(); // incomplete last line
 
@@ -103,7 +124,7 @@ export default async function handler(req, res) {
         if (!trimmed.startsWith('data:')) continue;
         const payload = trimmed.replace(/^data:\s*/, '');
         if (payload === '[DONE]') {
-          sendSSE(res, 'done', { success: true });
+          sendSSE(res, 'done', { success: true, brain: 'local' });
           res.end();
           return;
         }
@@ -119,7 +140,7 @@ export default async function handler(req, res) {
     }
 
     await auditLog(req, (await verifyAdmin(req) ? 'admin' : 'unknown'), 'ai.stream.done', {}).catch(()=>{});
-    sendSSE(res, 'done', { success: true });
+    sendSSE(res, 'done', { success: true, brain: 'local' });
     return res.end();
   } catch (err) {
     console.error('AI stream handler error:', err);

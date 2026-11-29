@@ -18,6 +18,8 @@
   <link rel="stylesheet" href="cosmic-sounds.css" />
   <link rel="stylesheet" href="css/shop.css" />
   <link rel="stylesheet" href="css/animations.css" />
+  <link rel="stylesheet" href="css/site-header.css" />
+  <link rel="icon" href="/favicon.ico" />
 </head>
 <body class="nlbl-body">
   <!-- Cosmic Background -->
@@ -28,6 +30,23 @@
 
   <!-- Page Wrapper -->
   <div class="nlbl-page">
+
+    <!-- Site Header (logo + nav) — the shop previously had no header at all -->
+    <header class="site-header">
+      <a href="index.html" class="header-logo">
+        <img src="Logo/Memorial Logo - Enhanced V2.png" alt="No Limits Beyond Limitations logo" />
+        <span class="header-logo-text">
+          N.L.BL.IT.M.W.I
+          <span>No Limits Beyond Limitations</span>
+        </span>
+      </a>
+      <nav class="main-nav">
+        <a href="index.html" class="nav-link">Home</a>
+        <a href="shop.html" class="nav-link">Shop</a>
+        <a href="remembrance/remembrance.html" class="nav-link">Remembrance</a>
+        <a href="message-wall.html" class="nav-link">Message Wall</a>
+      </nav>
+    </header>
 
     <!-- Hero Section -->
     <header class="shop-hero">
@@ -89,6 +108,7 @@
             <h2 id="modal-title"></h2>
             <p id="modal-description"></p>
             <div class="modal-tags" id="modal-tags"></div>
+            <div class="modal-variants" id="modal-variants"></div>
             <div class="modal-price-row">
               <span class="modal-price" id="modal-price"></span>
             </div>

@@ -2,6 +2,7 @@
 import pool from '../src/utils/db.js';
 import { ensureProductsSchema } from '../src/utils/products.js';
 import { sendDiscordAlert } from '../utils/discord-alerts.js';
+import { verifyAdmin } from '../src/utils/auth.js';
 
 // ========== Adaptive Config & Schedule (original auto-tuner) ==========
 async function getAdaptiveConfig() {
@@ -358,6 +359,15 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
+
+  // Admin-only: this endpoint mutates adaptive_config, adaptive_schedule
+  // and cached_catalog (and can reprice products via batch optimization).
+  // It used to be public — anyone could change tuning and catalog state.
+  // Internal callers (api/agent.js, api/run-routine.js) import the
+  // functions directly and are unaffected by this HTTP gate.
+  if (!(await verifyAdmin(req))) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
 
   const { action } = req.body || {};
   const { queryAction } = req.query || {};

@@ -1,0 +1,125 @@
+/* Shared NLBL site header — logo + main nav.
+   Used by shop.html, remembrance/remembrance.html and message-wall.html,
+   which previously had no header or logo at all. The homepage defines the
+   same look inline in public/index.html (logo 140px there). */
+
+@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap");
+
+.site-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    padding: 18px 28px;
+    position: relative;
+    z-index: 100;
+    background: linear-gradient(to bottom, rgba(26, 10, 46, 0.9), transparent);
+}
+
+.site-header .header-logo {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    text-decoration: none;
+}
+
+.site-header .header-logo img {
+    width: 120px;
+    height: 120px;
+    border-radius: 10px;
+    box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+}
+
+.site-header .header-logo-text {
+    font-family: "Cinzel", serif;
+    font-size: 1rem;
+    color: #c4b5fd;
+    letter-spacing: 0.1em;
+}
+
+.site-header .header-logo-text span {
+    display: block;
+    font-size: 0.7rem;
+    color: #d4af37;
+    letter-spacing: 0.2em;
+}
+
+.site-header .main-nav {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.site-header .nav-link {
+    background: rgba(139, 92, 246, 0.1);
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    color: #c4b5fd;
+    padding: 12px 20px;
+    border-radius: 50px;
+    font-family: "Cinzel", serif;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-decoration: none;
+    backdrop-filter: blur(10px);
+}
+
+.site-header .nav-link:hover {
+    background: #8b5cf6;
+    color: #fff;
+    box-shadow: 0 0 25px rgba(139, 92, 246, 0.5);
+}
+
+/* Logo inside the message wall's existing brand mark. */
+.brand-logo-img {
+    width: 64px;
+    height: 64px;
+    border-radius: 8px;
+    box-shadow: 0 0 16px rgba(139, 92, 246, 0.4);
+    object-fit: cover;
+}
+
+/* Variant / size selector inside the product modal (shop.html). */
+.modal-variants {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.modal-variant-label {
+    width: 100%;
+    font-size: 0.9rem;
+    color: #c4b5fd;
+    margin: 0 0 4px;
+}
+
+.variant-option {
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    background: rgba(139, 92, 246, 0.1);
+    color: #e9d5ff;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.variant-option:hover {
+    background: rgba(139, 92, 246, 0.35);
+}
+
+.variant-option.selected {
+    background: #8b5cf6;
+    border-color: #d4af37;
+    color: #fff;
+    box-shadow: 0 0 16px rgba(139, 92, 246, 0.6);
+}
+
+@media (max-width: 640px) {
+    .site-header .header-logo img {
+        width: 84px;
+        height: 84px;
+    }
+}

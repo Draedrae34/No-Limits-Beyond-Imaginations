@@ -1,5 +1,12 @@
-/* Lil Mystic private client bundle - moved to src/private for gated delivery */
-/* Phase 2: Lil Mystic Core Engine
+/* Lil Mystic private client bundle - served gated via /api/lil-mystic-client.js */
+/* NOTE (fix/lil-mystic-smart): main's src/private/lil-mystic.js was an older,
+ * stripped copy missing methods workshop.js calls (summarizeMemory,
+ * copyToMemory, clearMemory, selfUpgrade, loadAvatarModel, onSpeak, onListen,
+ * animate, onWindowResize) — it even calls onSpeak/animate without defining
+ * them. This bundle is the fix branch's complete public/js/lil-mystic.js
+ * (a strict superset of main's copy) plus main's window exposure below. */
+/**
+ * Phase 2: Lil Mystic Core Engine
  * 3D Hologram, Particle Field, Orbiting Rings, Reactive Lighting, Mood + Voice Reactivity
  */
 
@@ -245,10 +252,171 @@ class LilMystic {
     return this.getMemoryEntries({ query, limit });
   }
 
+  summarizeMemory(limit = 5) {
+    return this.memory.keys
+      .slice(-limit)
+      .map((key) => {
+        const item = this.memory.snapshots[key];
+        return `${item.label}: ${item.content.slice(0, 120)}${item.content.length > 120 ? '...' : ''}`;
+      })
+      .join('\n');
+  }
+
+  copyToMemory(label, content) {
+    const snapshot = this.rememberSnapshot(label, content);
+    if (snapshot) {
+      this.memory.lastCopied = label.toString().trim().toLowerCase();
+    }
+    return snapshot;
+  }
+
+  forgetSnapshot(label) {
+    const key = label?.toString().trim().toLowerCase();
+    if (!key) return false;
+    delete this.memory.snapshots[key];
+    this.memory.keys = this.memory.keys.filter((k) => k !== key);
+    return true;
+  }
+
+  clearMemory() {
+    this.memory.snapshots = {};
+    this.memory.keys = [];
+    this.memory.lastCopied = null;
+  }
+
+  selfUpgrade(level = 'adaptive core') {
+    this.state.mood = 'analysis';
+    this.setMood('neutral');
+    this.reactiveLight.intensity = Math.min(14, this.reactiveLight.intensity + 2);
+    this.memory.isUpgraded = true;
+    this.memory.lastUpgrade = { level, timestamp: new Date().toISOString() };
+    return this.memory.lastUpgrade;
+  }
+
+  // Voice hooks
+  onSpeak(intensity) {
+    this.state.intensity = intensity;
+
+    const scale = 1 + intensity * 0.5;
+    if (this.avatar) this.avatar.scale.set(scale, scale, scale);
+
+    this.reactiveLight.intensity = 5 + intensity * 10;
+    this.reactiveLight.color.setHex(this.state.colors.talking);
+  }
+
+  onListen() {
+    this.state.intensity = 0;
+    const baseColor =
+      this.state.colors[this.state.mood] || this.state.colors.neutral;
+    this.reactiveLight.color.setHex(baseColor);
+    this.applyColorToAvatar(baseColor);
+  }
+
+  animate() {
+    requestAnimationFrame(() => this.animate());
+    const delta = this.clock.getDelta();
+    const elapsed = this.clock.getElapsedTime();
+
+    // Particles
+    if (this.particles) {
+      const speed = 0.05 + this.state.intensity * 0.15;
+      this.particles.rotation.y += delta * speed;
+      this.particles.rotation.x += delta * (speed / 2);
+      this.particles.material.size =
+        0.05 +
+        Math.sin(elapsed * 2) * 0.01 +
+        this.state.intensity * 0.05;
+    }
+
+    // Rings
+    this.rings.forEach((ringObj) => {
+      ringObj.mesh.rotation.z += delta * ringObj.speed;
+      ringObj.mesh.rotation.x += delta * (ringObj.speed / 2);
+    });
+
+    // Core breathing
+    if (this.avatar) {
+      const breathe = 1 + Math.sin(elapsed * 2) * 0.05;
+      this.avatar.scale.set(
+        breathe + this.state.intensity * 0.2,
+        breathe + this.state.intensity * 0.2,
+        breathe + this.state.intensity * 0.2
+      );
+      this.avatar.rotation.y += delta * 0.5;
+    }
+
+    // GLTF animations
+    if (this.mixer) this.mixer.update(delta);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  onWindowResize() {
+    if (!this.container) return;
+    const width = Math.max(this.container.clientWidth, this.minWidth);
+    const height = Math.max(this.container.clientHeight, this.minHeight);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+  }
+
+  /**
+   * Load a GLTF avatar model
+   */
+  loadAvatarModel(modelPath) {
+    const loader =
+      typeof THREE.GLTFLoader !== "undefined"
+        ? new THREE.GLTFLoader()
+        : typeof GLTFLoader !== "undefined"
+        ? new GLTFLoader()
+        : null;
+
+    if (!loader) {
+      console.error(
+        "LilMystic: GLTFLoader not found. Make sure it's loaded before lil-mystic.js."
+      );
+      return;
+    }
+
+    loader.load(modelPath, (gltf) => {
+      if (this.avatar) this.scene.remove(this.avatar);
+      this.avatar = gltf.scene;
+
+      // Animation
+      if (gltf.animations && gltf.animations.length) {
+        this.mixer = new THREE.AnimationMixer(this.avatar);
+        const action = this.mixer.clipAction(gltf.animations[0]);
+        action.play();
+      }
+
+      // Hologram material
+      this.avatar.traverse((node) => {
+        if (node.isMesh) {
+          node.material = new THREE.MeshStandardMaterial({
+            color: this.state.colors.neutral,
+            emissive: this.state.colors.neutral,
+            emissiveIntensity: 0.6,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.4,
+            blending: THREE.AdditiveBlending,
+          });
+        }
+      });
+
+      this.scene.add(this.avatar);
+    });
+  }
+
+  /**
+   * Signature gestures for Lil Mystic
+   * type: 'greet' | 'affirm' | 'focus' | 'resonate'
+   */
   performGesture(type = "greet") {
     if (!this.avatar) return;
 
     if (type === "greet") {
+      // quick “what’s good” nod
       this.avatar.rotation.x = -0.15;
       setTimeout(() => {
         if (this.avatar) this.avatar.rotation.x = 0;
@@ -256,6 +424,7 @@ class LilMystic {
     }
 
     if (type === "affirm") {
+      // small “I got you” tilt
       this.avatar.rotation.z = 0.15;
       setTimeout(() => {
         if (this.avatar) this.avatar.rotation.z = 0;
@@ -263,11 +432,13 @@ class LilMystic {
     }
 
     if (type === "focus") {
+      // tighten in, like she’s locking in with you
       this.onSpeak(0.25);
       setTimeout(() => this.onListen(), 800);
     }
 
     if (type === "resonate") {
+      // slow, deep resonance pulse
       const originalIntensity = this.state.intensity;
       this.onSpeak(0.6);
       setTimeout(() => {
@@ -277,16 +448,22 @@ class LilMystic {
     }
   }
 
+  /**
+   * Deep Work mode (she locks in with you)
+   */
   enterDeepWork() {
+    // Calm, focused cyan
     this.setMood("neutral");
     this.state.intensity = 0.05;
 
+    // Slow particles, tight orbit
     if (this.particles) {
       this.particles.rotation.x = 0;
       this.particles.rotation.y = 0;
     }
     this.rings.forEach((r) => (r.speed = 0.02));
 
+    // Slight forward lean = “I’m locked in with you”
     if (this.avatar) {
       this.avatar.rotation.x = 0.15;
     }
@@ -294,12 +471,15 @@ class LilMystic {
 
   exitDeepWork() {
     this.state.intensity = 0;
-    this.onListen();
+    this.onListen(); // reset to current mood
     if (this.avatar) {
       this.avatar.rotation.x = 0;
     }
   }
 
+  /**
+   * Guardian mode (she watches your pipeline)
+   */
   setGuardianStatus(status = "ok") {
     if (status === "ok") {
       this.setMood("neutral");
@@ -311,6 +491,7 @@ class LilMystic {
       this.setMood("talking");
       this.state.intensity = 0.4;
       if (this.avatar) {
+        // Alert tilt
         this.avatar.rotation.z = 0.2;
         setTimeout(() => {
           if (this.avatar) this.avatar.rotation.z = 0;
@@ -319,6 +500,9 @@ class LilMystic {
     }
   }
 
+  /**
+   * Diagnostic Scan - Physical light sweep
+   */
   triggerScan() {
     if (!this.reactiveLight) return;
     const originalPos = this.reactiveLight.position.clone();
@@ -333,6 +517,9 @@ class LilMystic {
     }, 1000);
   }
 
+  /**
+   * Glitch effect for system errors
+   */
   triggerGlitch() {
     if (!this.avatar) return;
     const originalPos = this.avatar.position.clone();
@@ -346,6 +533,9 @@ class LilMystic {
     }, 800);
   }
 
+  /**
+   * Visual recovery pulse when systems are restored
+   */
   triggerRecoveryPulse() {
     if (!this.avatar) return;
     const originalScale = this.avatar.scale.clone();
@@ -363,6 +553,9 @@ class LilMystic {
     }, 600);
   }
 
+  /**
+   * Cleanup
+   */
   dispose() {
     if (this.mixer) this.mixer.stopAllAction();
     this.renderer.dispose();
@@ -383,5 +576,5 @@ class LilMystic {
   }
 }
 
-// expose to global scope when evaluated
+// expose to global scope when evaluated (matches main's gated bundle)
 window.LilMystic = LilMystic;

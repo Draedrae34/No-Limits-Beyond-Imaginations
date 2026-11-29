@@ -65,7 +65,9 @@ export async function runCatalogSync() {
 // ⭐ 2. cleanupGibberish() – uses your cleanup logic
 // Note: your api/printify.js doesn't have cleanup-scan/delete actions yet.
 // This uses pattern-based detection on local products (safe/logical).
-function isGibberish(name) {
+// Exported so /api/agent can preview a cleanup (count gibberish products)
+// without deleting anything.
+export function isGibberish(name) {
   if (!name) return true;
   if (name.length < 4) return true;
   if (/[^a-zA-Z0-9\s]/.test(name)) return false;

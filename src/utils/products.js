@@ -28,6 +28,23 @@ export function ensureProductsSchema(pool) {
       await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()`);
       await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS featured BOOLEAN DEFAULT FALSE`);
 
+      // Mass-products drafts (staged flow): a draft is assembled in the
+      // workshop and stored here for review before it is pushed to
+      // Printify. status: 'draft' (workshop-only) | 'created' (in Printify,
+      // unpublished) | 'synced' (published in Printify) | 'live' (older
+      // rows / local-only products). variants_json / print_areas_json /
+      // tags_json hold the exact payload the sync step sends to Printify.
+      await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'live'`);
+      await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS blueprint_id INTEGER`);
+      await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS print_provider_id INTEGER`);
+      await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS variants_json TEXT`);
+      await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS print_areas_json TEXT`);
+      await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS tags_json TEXT`);
+      // Redesign drafts: the Printify product id this draft remakes. On
+      // sync the old product is updated in place (same blueprint/provider)
+      // or recreated and unpublished (different blueprint/provider).
+      await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS supersedes_printify_id TEXT`);
+
       // Action logs for Lil Mystic tool usage
       await pool.query(`
         CREATE TABLE IF NOT EXISTS action_logs (

@@ -104,10 +104,75 @@
                     </div>
                 </div>
 
+                <div class="agent-shell" style="margin-bottom: 2rem;">
+                    <h3 style="margin-top: 0;">Mass Products — Printify Bulk Create</h3>
+                    <p class="panel-note">Pull blueprints from Printify, put your designs on them, and draft them here in the workshop — then sync the finished drafts to Printify when they look right. The shop reads Printify live, so published products show up on the site automatically.</p>
+                    <div class="agent-input-row">
+                        <input type="file" id="mass-design-files" multiple accept="image/*">
+                    </div>
+                    <div id="mass-types" style="margin: 10px 0; display: flex; flex-direction: column; gap: 8px;">
+                        <div><strong>Adults (unisex):</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-tee" checked> All-Over Print Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-hoodie" checked> All-Over Print Hoodie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-leggings" checked> All-Over Print Leggings</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="tee" checked> Tee (front print)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="hoodie" checked> Hoodie (front print)</label>
+                        </div>
+                        <div><strong>Women's:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="womens-tee"> Women's Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="womens-hoodie"> Women's Hoodie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="womens-aop-tee"> Women's All-Over Print Tee</label>
+                        </div>
+                        <div><strong>Men's:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="mens-tee"> Men's Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="mens-hoodie"> Men's Hoodie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="mens-aop-tee"> Men's All-Over Print Tee</label>
+                        </div>
+                        <div><strong>Youth:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="youth-tee"> Youth Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="youth-hoodie"> Youth Hoodie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="youth-aop-tee"> Youth All-Over Print Tee</label>
+                        </div>
+                        <div><strong>Kids:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="kids-tee"> Kids Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="kids-hoodie"> Kids Hoodie</label>
+                        </div>
+                        <div><strong>Toddlers:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="toddler-tee"> Toddler Tee</label>
+                        </div>
+                        <div><strong>Babies:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="baby-bodysuit"> Baby Bodysuit / Onesie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="baby-tee"> Baby Tee</label>
+                        </div>
+                        <div><strong>Premature:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="preemie-bodysuit"> Preemie Bodysuit / Onesie (Preemie size only)</label>
+                        </div>
+                    </div>
+                    <div class="agent-input-row">
+                        <button id="mass-dry-run" class="action-btn">Preview (dry run)</button>
+                        <button id="mass-create-drafts" class="action-btn">Create drafts</button>
+                        <button id="mass-sync" class="action-btn">Sync drafts to Printify</button>
+                    </div>
+                    <div id="mass-status" class="panel-note"></div>
+                    <div id="mass-plan" class="panel-note" style="white-space: pre-wrap;"></div>
+                </div>
+
+                <div class="agent-shell" style="margin-bottom: 2rem;">
+                    <h3 style="margin-top: 0;">Redesign Existing Products — New Artwork on Current Products</h3>
+                    <p class="panel-note">Remake your current Printify products with the new AOP art and logos. Same product type = updated in place; a different product type = recreated and the old one unpublished, so no stale version stays live. Upload the new designs in the Mass Products box above first, then load your products here and pick a design for each one.</p>
+                    <div class="agent-input-row">
+                        <button id="mass-load-existing" class="action-btn">Load my Printify products</button>
+                        <button id="mass-redesign-preview" class="action-btn">Preview redesign</button>
+                        <button id="mass-redesign-create" class="action-btn">Create redesign drafts</button>
+                    </div>
+                    <div id="mass-redesign-status" class="panel-note"></div>
+                    <div id="mass-redesign-list" class="panel-note" style="white-space: pre-wrap;"></div>
+                </div>
+
                 <table id="products-table">
                     <thead>
                         <tr>
-                            <th>ID</th><th>Name</th><th>Price</th><th>Active</th><th>Actions</th>
+                            <th>ID</th><th>Name</th><th>Price</th><th>Status</th><th>Active</th><th>Actions</th>
                         </tr>
                     </thead>
                     <tbody></tbody>

@@ -1,4 +1,4 @@
-import pool from '../src/utils/db.js';
+import pool from './db.js';
 
 export async function auditLog(req, user, action, meta = {}) {
   try {

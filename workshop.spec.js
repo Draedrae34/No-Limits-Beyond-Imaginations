@@ -3,22 +3,10 @@ import { test, expect } from '@playwright/test';
 const BASE_URL = process.env.WORKSHOP_URL || 'https://no-limits-beyond-limitations.vercel.app';
 const PASSWORD = process.env.WORKSHOP_PASSWORD || process.env.WORKSHOP_TEST_PASSWORD || 'testsecret';
 
-const AUTH_COOKIE_NAME = 'nlbl_auth';
-
-async function ensureAuth(page) {
-  // Workshop auth is cookie-based: api/auth sets nlbl_auth=authenticated
-  // If the cookie is present, workshop.html will not redirect back to login.
-  await page.context().addCookies([
-    {
-      name: AUTH_COOKIE_NAME,
-      value: 'authenticated',
-      domain: new URL(BASE_URL).hostname,
-      path: '/',
-      httpOnly: false,
-      secure: false,
-    },
-  ]);
-}
+// NOTE (workshop-safety): the workshop session cookie is now an
+// HMAC-signed token (workshop_session) that only the server can issue —
+// it cannot be forged by setting a cookie in the test. Auth is mocked
+// below via the /api/auth route instead, so no cookie is injected here.
 
 
 test.describe('Private Workshop', () => {
@@ -42,8 +30,8 @@ test.describe('Private Workshop', () => {
       });
     });
 
-    // Ensure any auth-gated redirects are deterministic before we load the login page.
-    await ensureAuth(page);
+    // Auth is mocked above (/api/auth returns authenticated: true), so
+    // auth-gated redirects are deterministic before we load the login page.
 
     await page.goto(`${BASE_URL}/workshop-login.html`, { waitUntil: 'domcontentloaded' });
 
