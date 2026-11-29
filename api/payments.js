@@ -7,10 +7,29 @@ import { neon } from '@neondatabase/serverless';
 
 const PAYPAL_CLIENT_ID = process.env.PAYPAL_CLIENT_ID;
 const PAYPAL_CLIENT_SECRET = process.env.PAYPAL_CLIENT_SECRET;
-const sql = neon(process.env.DATABASE_URL);
 const PAYPAL_API_BASE = process.env.NODE_ENV === 'production'
   ? 'https://api-m.paypal.com'
   : 'https://api-m.sandbox.paypal.com';
+
+// Lazy: the paypal-client-id action never touches the database, so a missing
+// DATABASE_URL must not crash this whole module at import time — neon()
+// throws ("No database connection string was provided") when given no
+// connection string, which used to take the client-id endpoint down with it.
+let sqlClient = null;
+function getSql() {
+  if (!sqlClient) sqlClient = neon(process.env.DATABASE_URL);
+  return sqlClient;
+}
+
+// Real PayPal REST credentials are ~80 characters. The stored client ID was
+// once a truncated copy ending in "..." (24 chars) — the endpoint returned
+// it with HTTP 200, the shop loaded the PayPal SDK with it, PayPal answered
+// HTTP 400 "Invalid query value for client-id", and the shop just showed
+// "Unable to load PayPal checkout." with no clue why. Reject implausible
+// values here so the failure is loud and actionable instead of silent.
+function isPlausiblePayPalCredential(value) {
+  return typeof value === 'string' && value.length >= 60 && !value.includes('...') && !/\s/.test(value);
+}
 
 async function getPayPalAccessToken() {
   const auth = Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64');
@@ -111,6 +130,11 @@ export default async function handler(req, res) {
           error: 'PayPal is not configured: PAYPAL_CLIENT_ID is missing in the Vercel environment variables.',
         });
       }
+      if (!isPlausiblePayPalCredential(PAYPAL_CLIENT_ID)) {
+        return res.status(503).json({
+          error: 'PayPal is not configured correctly: the stored PAYPAL_CLIENT_ID looks incomplete (truncated). Paste the full Live client ID from developer.paypal.com into the Vercel environment variables and redeploy.',
+        });
+      }
       return res.status(200).json({ clientId: PAYPAL_CLIENT_ID });
     }
 
@@ -123,6 +147,12 @@ export default async function handler(req, res) {
       if (!PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {
         return res.status(503).json({ success: false, error: 'PayPal is not configured: PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET are missing in the Vercel environment variables.' });
       }
+      // Same class of bug as the truncated client ID above: a truncated
+      // secret would fail at the PayPal token call with a generic 500.
+      // Fail loudly here instead.
+      if (!isPlausiblePayPalCredential(PAYPAL_CLIENT_ID) || !isPlausiblePayPalCredential(PAYPAL_CLIENT_SECRET)) {
+        return res.status(503).json({ success: false, error: 'PayPal is not configured correctly: the stored PAYPAL_CLIENT_ID or PAYPAL_CLIENT_SECRET looks incomplete (truncated). Paste the full Live credentials from developer.paypal.com into the Vercel environment variables and redeploy.' });
+      }
 
       // 1. Verify order details via PayPal REST API
       const paypalOrder = await verifyPayPalOrder(orderID);
@@ -134,7 +164,7 @@ export default async function handler(req, res) {
       }
       
       // 2. Log order to Neon Database
-      await sql`
+      await getSql()`
         INSERT INTO orders (paypal_order_id, product_id, variant_id, amount, status, payer_email)
         VALUES (${orderID}, ${productID}, ${variantID}, ${amount}, ${paypalOrder.status}, ${paypalOrder.payer?.email_address || ''})
       `;

@@ -138,6 +138,10 @@ async function fetchPrintifyCatalog() {
       priceCents,
       variant_id: firstVariant?.id || null,
       variantCount: variants.length,
+      // Full variant list: the shop's Quick View builds its size picker
+      // from this. (The list action used to drop it, so the modal never
+      // had any sizes to offer — the picker rendered empty.)
+      variants: variants.map(v => ({ id: v.id, title: v.title, price: v.price, is_enabled: v.is_enabled })),
       image,
       images: imgs.map(i => i.src).filter(Boolean).length ? imgs.map(i => i.src) : (image ? [image] : []),
       tags: [...(p.tags || []), ...(fallbackImage ? ['Galaxy', 'No Limits'] : [])],
