@@ -41,11 +41,19 @@ class NLBLShopLoader {
     this.currentPaypalProduct = null;
     this.selectedVariant = null;
     this.modalProduct = null;
+    // Fired once after a PayPal order is verified + logged (cart checkout
+    // chains one line per PayPal transaction through this).
+    this.onOrderComplete = null;
+    this.cartCheckoutQueue = [];
 
     this.init();
   }
 
   async init() {
+    // The live Printify catalog fetch can take several seconds — show a
+    // loading state immediately so the grid never sits blank.
+    const grid = this.getGridContainer();
+    if (grid) grid.innerHTML = '<p class="shop-loading">Loading the vault…</p>';
     await this.loadProducts();
     this.renderCategoryOptions();
     this.renderProducts(this.currentFilter);
@@ -96,6 +104,8 @@ class NLBLShopLoader {
       console.error("Unable to load products:", error);
       this.products = [];
       this.showError("Failed to load products. Please refresh the page.");
+      const grid = this.getGridContainer();
+      if (grid) grid.innerHTML = '<p class="no-products">Failed to load products. Please refresh the page.</p>';
       return [];
     }
   }
@@ -161,14 +171,14 @@ class NLBLShopLoader {
     const imageUrl = this.getImageUrl(product.image_url);
     const priceDisplay = this.formatPrice(product.price);
     const tagsHtml = product.tags.length
-      ? `<div class="product-tags">${product.tags
-          .map((tag) => `<span class="product-tag">${this.escapeHtml(tag)}</span>`)
+      ? `<div class="product-tags-inline">${product.tags
+          .map((tag) => `<span class="product-tag-chip">${this.escapeHtml(tag)}</span>`)
           .join("")}</div>`
       : "";
 
      return `
        <div class="product-card quantum-card fade-in" data-product-id="${product.id}">
-         <div class="product-image">
+         <div class="product-image-wrap">
            <img src="${imageUrl}" alt="${this.escapeHtml(product.name)}" loading="lazy" onerror="handleProductImageError(this)">
            <div class="product-overlay">
              <button class="quick-view" data-id="${product.id}">Quick View</button>
@@ -177,7 +187,7 @@ class NLBLShopLoader {
 
          <div class="product-info">
            ${tagsHtml}
-           <h3 class="product-name">${this.escapeHtml(product.name)}</h3>
+           <h3 class="product-title">${this.escapeHtml(product.name)}</h3>
            <p class="product-category">${this.escapeHtml(product.category)}</p>
            <p class="product-description">${this.escapeHtml(product.description)}</p>
            <div class="product-price">${priceDisplay}</div>
@@ -338,17 +348,28 @@ class NLBLShopLoader {
       });
     }
 
-    // Floating cart: jump to the checkout panel when open, else to the grid.
-    const floatingCart = document.getElementById("floating-cart");
-    if (floatingCart) {
-      floatingCart.addEventListener("click", () => {
-        const panel = document.getElementById("paypal-checkout-panel");
-        const target = panel && !panel.classList.contains("hidden")
-          ? panel
-          : this.getGridContainer();
-        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    const modalAddToBag = document.getElementById("modal-add-to-bag");
+    if (modalAddToBag) {
+      modalAddToBag.addEventListener("click", () => {
+        if (!this.modalProduct) return;
+        this.addToCart(this.modalProduct, this.selectedVariant);
       });
     }
+
+    // Floating cart opens the cart drawer (it previously just scrolled to
+    // the grid, which looked dead when already at the grid).
+    const floatingCart = document.getElementById("floating-cart");
+    if (floatingCart) {
+      floatingCart.addEventListener("click", () => this.openCart());
+    }
+
+    // Cart drawer wiring.
+    const cartClose = document.getElementById("cart-close-btn");
+    if (cartClose) cartClose.addEventListener("click", () => this.closeCart());
+    const cartBackdrop = document.getElementById("cart-backdrop");
+    if (cartBackdrop) cartBackdrop.addEventListener("click", () => this.closeCart());
+    const cartCheckout = document.getElementById("cart-checkout-btn");
+    if (cartCheckout) cartCheckout.addEventListener("click", () => this.checkoutCart());
   }
 
   // --- Product modal + variant selection ---
@@ -438,18 +459,131 @@ class NLBLShopLoader {
 
   // --- PayPal checkout ---
 
-  // Increments the floating-cart counter, mirroring the old shop.js behaviour.
+  // Animates the floating-cart button; the counter itself always reflects
+  // the real number of lines in the cart (see updateCartCount).
   pulseCart() {
-    const countEl = document.getElementById("cart-count");
-    if (!countEl) return;
-    const next = (parseInt(countEl.textContent, 10) || 0) + 1;
-    countEl.textContent = String(next);
     const btn = document.getElementById("floating-cart");
-    if (btn) {
-      btn.classList.remove("cart-pulse");
-      void btn.offsetWidth;
-      btn.classList.add("cart-pulse");
+    if (!btn) return;
+    btn.classList.remove("cart-pulse");
+    void btn.offsetWidth;
+    btn.classList.add("cart-pulse");
+  }
+
+  updateCartCount() {
+    const countEl = document.getElementById("cart-count");
+    if (countEl) countEl.textContent = String(this.cart.length);
+  }
+
+  // --- Cart drawer ---
+
+  addToCart(product, variant) {
+    const v = variant || {
+      id: product.variant_id || "",
+      title: "One size",
+      price: Number(product.price) || 0,
+    };
+    this.cart.push({
+      productId: String(product.id),
+      name: product.name,
+      image: product.image_url,
+      variantId: String(v.id || ""),
+      variantTitle: v.title || "One size",
+      price: Number(v.price) || Number(product.price) || 0,
+    });
+    this.updateCartCount();
+    this.renderCart();
+    this.pulseCart();
+    this.showNotification(`Added to cart: ${product.name} (${v.title || "One size"})`);
+  }
+
+  removeCartLine(index) {
+    this.cart.splice(index, 1);
+    this.updateCartCount();
+    this.renderCart();
+  }
+
+  getCartTotal() {
+    return this.cart.reduce((sum, line) => sum + (Number(line.price) || 0), 0);
+  }
+
+  renderCart() {
+    const itemsEl = document.getElementById("cart-items");
+    const emptyEl = document.getElementById("cart-empty");
+    const subtotalEl = document.getElementById("cart-subtotal");
+    const checkoutBtn = document.getElementById("cart-checkout-btn");
+    if (!itemsEl) return;
+    itemsEl.innerHTML = this.cart.map((line, i) => `
+      <div class="cart-line">
+        <img src="${this.escapeHtml(this.getImageUrl(line.image))}" alt="" onerror="this.style.visibility='hidden'" />
+        <div class="cart-line-info">
+          <strong>${this.escapeHtml(line.name)}</strong>
+          <span>${this.escapeHtml(line.variantTitle)}</span>
+          <span>${this.formatPrice(line.price)}</span>
+        </div>
+        <button type="button" class="cart-remove" data-line="${i}" aria-label="Remove from cart">&times;</button>
+      </div>`).join("");
+    itemsEl.querySelectorAll(".cart-remove").forEach((btn) => {
+      btn.addEventListener("click", () => this.removeCartLine(Number(btn.dataset.line)));
+    });
+    if (emptyEl) emptyEl.style.display = this.cart.length ? "none" : "block";
+    if (subtotalEl) subtotalEl.textContent = this.formatPrice(this.getCartTotal());
+    if (checkoutBtn) checkoutBtn.disabled = this.cart.length === 0;
+  }
+
+  openCart() {
+    this.renderCart();
+    document.getElementById("cart-backdrop")?.classList.remove("hidden");
+    document.getElementById("cart-drawer")?.classList.remove("hidden");
+  }
+
+  closeCart() {
+    document.getElementById("cart-backdrop")?.classList.add("hidden");
+    document.getElementById("cart-drawer")?.classList.add("hidden");
+  }
+
+  // The server's paypal-log-order verifies and fulfills ONE product per
+  // PayPal order, so a multi-line cart checks out one line per PayPal
+  // transaction, in order. Each line becomes its own fulfilled Printify
+  // order; a failed line stops the chain with the rest still in the cart.
+  checkoutCart() {
+    if (!this.cart.length) return;
+    this.cartCheckoutQueue = [...this.cart];
+    this.closeCart();
+    this.checkoutNextCartLine();
+  }
+
+  checkoutNextCartLine() {
+    const line = this.cartCheckoutQueue.shift();
+    if (!line) {
+      this.showNotification("All cart items ordered — thank you!");
+      return;
     }
+    const product = this.products.find((p) => String(p.id) === line.productId);
+    if (!product) {
+      // Product vanished from the catalog; drop the line and continue.
+      this.cart = this.cart.filter((l) => l !== line);
+      this.updateCartCount();
+      this.renderCart();
+      this.checkoutNextCartLine();
+      return;
+    }
+    const variant = (product.variants || []).find((v) => String(v.id) === line.variantId)
+      || { id: line.variantId, title: line.variantTitle, price: line.price };
+    const remaining = this.cartCheckoutQueue.length;
+    this.startPaypalCheckout(product, variant, {
+      onOrderComplete: () => {
+        this.cart = this.cart.filter((l) => l !== line);
+        this.updateCartCount();
+        this.renderCart();
+        if (remaining > 0) {
+          const status = document.getElementById("paypal-checkout-status");
+          if (status) status.textContent = `Item done — ${remaining} more in your cart…`;
+          setTimeout(() => this.checkoutNextCartLine(), 1200);
+        } else {
+          this.showNotification("All cart items ordered — thank you!");
+        }
+      },
+    });
   }
 
   async initiatePaypalCheckout(productId) {
@@ -465,10 +599,10 @@ class NLBLShopLoader {
     await this.startPaypalCheckout(product, this.selectedVariant);
   }
 
-  async startPaypalCheckout(product, variant) {
+  async startPaypalCheckout(product, variant, opts = {}) {
     this.currentPaypalProduct = product;
     this.selectedVariant = variant || null;
-    this.pulseCart();
+    this.onOrderComplete = typeof opts.onOrderComplete === "function" ? opts.onOrderComplete : null;
     this.showPaypalPanel();
 
     try {
@@ -476,6 +610,12 @@ class NLBLShopLoader {
       this.renderPaypalButton();
     } catch (error) {
       console.error(error);
+      // Show the real reason in the panel (the server's 503 message says
+      // exactly what's wrong, e.g. a truncated client ID) instead of only
+      // the generic line — otherwise this failure is undiagnosable.
+      const detail = error && error.message ? error.message : "PayPal's payment script failed to load.";
+      const status = document.getElementById("paypal-checkout-status");
+      if (status) status.textContent = `Unable to load PayPal checkout. ${detail}`;
       this.showError("Unable to load PayPal checkout.");
     }
   }
@@ -524,7 +664,9 @@ class NLBLShopLoader {
       const script = document.createElement("script");
       script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(data.clientId)}&currency=USD`;
       script.onload = resolve;
-      script.onerror = reject;
+      // A bare event carries no message, so give the failure a real one —
+      // e.g. PayPal answering HTTP 400 for an invalid client-id.
+      script.onerror = () => reject(new Error("PayPal's payment script (paypal.com/sdk/js) failed to load."));
       document.head.appendChild(script);
     });
 
@@ -605,8 +747,14 @@ class NLBLShopLoader {
           if (result.success) {
             status.textContent = "Payment successful! Thank you.";
             this.showNotification(`Success: ${product.name} ordered.`);
+            if (typeof this.onOrderComplete === "function") {
+              const cb = this.onOrderComplete;
+              this.onOrderComplete = null;
+              cb();
+            }
           } else {
             status.textContent = "Payment capture failed. Please try again.";
+            this.onOrderComplete = null;
             this.showError(result.error || "PayPal payment failed");
           }
         },
