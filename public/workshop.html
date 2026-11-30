@@ -55,6 +55,8 @@
                 <button class="nav-item tab-btn" data-tab="tribute">Eternal Heart</button>
                 <button class="nav-item tab-btn" data-tab="orders">Orders</button>
                 <button class="nav-item tab-btn" data-tab="products">Catalog</button>
+                <button class="nav-item tab-btn" data-tab="shop-helper">Shop Helper</button>
+                <button class="nav-item tab-btn" data-tab="garment-3d">3D Viewer</button>
                 <button class="nav-item tab-btn" data-tab="messages">Messages</button>
                 <button class="nav-item tab-btn" data-tab="gallery">Gallery</button>
             </nav>
@@ -177,6 +179,66 @@
                     </thead>
                     <tbody></tbody>
                 </table>
+            </div>
+
+            <div id="shop-helper" class="panel">
+                <h2>Shop + Trend Helper — Lil Mystic</h2>
+                <div id="shop-helper-status" class="panel-note">Loading the trend brief…</div>
+                <p class="panel-note">Read-only. This panel suggests designs, products and prices. It creates, reprices, publishes or syncs nothing — drafts and publishing still go through Mass Products, which asks for confirmation first.</p>
+                <p id="shop-trend-updated" class="panel-note"></p>
+                <h3>What is trending right now</h3>
+                <div id="shop-trend-list"></div>
+                <h3>Price it right — 40% margin calculator</h3>
+                <div class="agent-shell" style="margin-bottom: 1rem;">
+                    <div class="agent-input-row">
+                        <input type="number" id="shop-price-cost" placeholder="Production cost ($)" step="0.01" min="0">
+                        <input type="number" id="shop-price-retail" placeholder="Your retail price ($)" step="0.01" min="0">
+                    </div>
+                    <p id="shop-price-result" class="panel-note"></p>
+                    <div id="shop-pricing-examples"></div>
+                </div>
+                <h3>Your 17 print-ready designs — what goes where</h3>
+                <div class="agent-input-row" style="margin-bottom: 1rem;">
+                    <select id="shop-design-filter" style="background: rgba(2,6,23,0.72); border: 1px solid var(--workshop-border); color: white; padding: 0.5rem; border-radius: 8px;">
+                        <option value="all">All designs</option>
+                        <option value="aop">All-over print only</option>
+                        <option value="front">Front print only</option>
+                    </select>
+                </div>
+                <div id="shop-design-list"></div>
+                <h3>Go-live checklist</h3>
+                <div id="shop-checklist" class="agent-shell"></div>
+            </div>
+
+            <div id="garment-3d" class="panel">
+                <h2>3D Viewer — Lil Mystic's Bench</h2>
+                <div id="garment-3d-status" class="panel-note">Loading the 3D viewer…</div>
+                <p class="panel-note">A 3D preview, not a real sewing run. Pick a garment and one of your 17 print-ready designs, drag to spin it, press Make it to watch it assemble and the stitch line draw around the hem. Nothing here is sent to Printify — use Mass Products when you want it made for real.</p>
+                <div id="garment-3d-canvas" style="width: 100%; max-width: 640px; height: 480px; margin: 0 auto; background: rgba(2,6,23,0.72); border: 1px solid var(--workshop-border); border-radius: 12px; overflow: hidden;"></div>
+                <div class="agent-shell" style="margin-top: 1rem;">
+                    <div class="agent-input-row">
+                        <select id="garment-3d-garment" style="background: rgba(2,6,23,0.72); border: 1px solid var(--workshop-border); color: white; padding: 0.5rem; border-radius: 8px;">
+                            <option value="tee">Tee</option>
+                            <option value="hoodie">Hoodie</option>
+                            <option value="leggings">Leggings</option>
+                        </select>
+                        <select id="garment-3d-design" style="background: rgba(2,6,23,0.72); border: 1px solid var(--workshop-border); color: white; padding: 0.5rem; border-radius: 8px;">
+                            <option value="phoenix-brothers-front-v1" data-type="front">phoenix-brothers-front-v1</option>
+                        </select>
+                    </div>
+                    <div class="agent-input-row">
+                        <label style="display: flex; align-items: center; gap: 8px;">Or upload a design file:
+                            <input type="file" id="garment-3d-upload" accept="image/*">
+                        </label>
+                    </div>
+                    <div class="agent-input-row" style="gap: 1rem; flex-wrap: wrap;">
+                        <button id="garment-3d-make" class="action-btn">Make it</button>
+                        <button id="garment-3d-rotate" class="action-btn secondary">Auto-rotate: on</button>
+                        <button id="garment-3d-front" class="action-btn secondary">Front view</button>
+                        <button id="garment-3d-back" class="action-btn secondary">Back view</button>
+                    </div>
+                    <p class="panel-note">Upload stays in your browser — the file is never sent anywhere. Lil Mystic's hologram lives in the Mystic tab; this bench is where she shows you the garment.</p>
+                </div>
             </div>
 
             <div id="music-studio" class="panel">
@@ -325,6 +387,9 @@
     <!-- 2. The Workshop Brain (OS Logic) -->
     <script src="/js/workshop.js"></script>
     <script src="/js/lil-mystic.js"></script>
+    <script src="/js/shop-trend-helper.js"></script>
+    <script src="/js/garment-3d-viewer.js"></script>
+    <script src="/js/music-workspace.js"></script>
 
     <!-- 3. Authentication + AI -->
     <script src="/js/auth.js"></script>
