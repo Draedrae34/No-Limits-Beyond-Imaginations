@@ -2399,7 +2399,14 @@ async function initializeWorkshop() {
   logWorkshopEvent("Creation Studio & Emotional Engine Online.");
 }
 
+let cosmicIntroDismissed = false;
+
 async function hideCosmicIntro() {
+  // Idempotent: the splash may be dismissed by the boot path, the
+  // hard deadline below, or a tap — it must only ever hide once.
+  if (cosmicIntroDismissed) return;
+  cosmicIntroDismissed = true;
+
   const intro = document.getElementById("cosmic-intro");
   if (!intro) return;
 
@@ -2417,6 +2424,14 @@ async function hideCosmicIntro() {
     createCosmicHUD();
   }, 900);
 }
+
+// The launch splash must never trap the user behind it: initializeWorkshop()
+// awaits module loads (orders, messages, gallery) whose fetches have no
+// timeout, so one slow request used to leave the splash up forever.
+// Hard deadline: hide it 6 seconds after boot no matter what, and let a
+// tap on the splash dismiss it immediately.
+setTimeout(() => { hideCosmicIntro(); }, 6000);
+document.getElementById("cosmic-intro")?.addEventListener("click", () => { hideCosmicIntro(); });
 
 initializeWorkshop().then(() => {
   hideCosmicIntro();
