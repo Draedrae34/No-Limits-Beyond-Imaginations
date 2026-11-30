@@ -40,6 +40,28 @@
         <p>Booting your secure creative studio and loading premium subsystems...</p>
     </div>
 
+    <script>
+        // Splash failsafe: hide the launch screen on a fixed deadline and on
+        // tap, with NO dependency on the workshop bundle. The bundle's own
+        // hide logic needs workshop.js to finish loading, and a slow or
+        // stalled script (e.g. the three.js CDN) used to leave the splash
+        // up forever. This runs during page parsing, so it always fires.
+        (function () {
+            var done = false;
+            function hideIntro() {
+                if (done) return;
+                done = true;
+                var el = document.getElementById('cosmic-intro');
+                if (!el) return;
+                el.classList.add('hidden');
+                setTimeout(function () { el.remove(); }, 900);
+            }
+            setTimeout(hideIntro, 6000);
+            var intro = document.getElementById('cosmic-intro');
+            if (intro) intro.addEventListener('click', hideIntro);
+        })();
+    </script>
+
     <div class="workshop-shell">
         <aside class="workshop-sidebar">
             <div class="workshop-logo">
