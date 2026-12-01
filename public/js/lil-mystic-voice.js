@@ -98,13 +98,19 @@
   /* ---------- speaking state: hologram reacts while she talks ---------- */
 
   function setSpeaking(on) {
-    if (state.speaking === on) return;
+    // Round 3: the off-transition must ALWAYS tell the hologram to
+    // settle. The old guard (return early when state.speaking === on)
+    // skipped onListen() when TTS errored before onstart ever fired —
+    // or when voice was off — so state.intensity stuck at 0.9 and the
+    // brain stayed flared forever after one reply.
+    var changed = state.speaking !== on;
     state.speaking = on;
     setHoloState('mystic-speaking', on);
     var lm = lilMystic();
     if (!lm) return;
     safe(function () {
       if (on) {
+        if (!changed) return; // already speaking; don't re-trigger
         // Orbit rings spin faster while she speaks.
         if (Array.isArray(lm.rings) && state.ringSpeeds === null) {
           state.ringSpeeds = lm.rings.map(function (r) { return r.speed; });
