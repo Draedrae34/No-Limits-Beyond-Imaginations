@@ -50,7 +50,51 @@ async function loadLocalCatalog() {
 export function classifyProduct(title, tags = []) {
   const t = `${title || ''} ${(Array.isArray(tags) ? tags : []).join(' ')}`.toLowerCase();
   if (t.includes('legging') || t.includes('lounge pant') || t.includes('yoga pant')) return { type: 'leggings', basePrice: 3499 };
+  // New categories (Dec 2026). Order matters here too: pajama and shorts
+  // must hit BEFORE the jogger branch — "Men's Jogger Shorts" contains
+  // 'jogger', and "Women's Short Pajama Set" contains 'short'. Prices are
+  // set from Printify's public "from" costs (Dec 1, 2026) at 40%+ margin:
+  // shorts $48.99 (cost $28.71), pajama pants $54.99 (cost $32.81). The
+  // 'short' branch excludes short-sleeve garments so tees and bodysuits
+  // never land here. Confirm the margin against the live provider cost at
+  // plan time — the tool picks the first US provider, not the cheapest.
+  if (t.includes('pajama')) return { type: 'pajama-pants', basePrice: 5499 };
+  if (t.includes('sweat') && t.includes('short')) return { type: 'shorts', basePrice: 3999 };
+  if (t.includes('short') && !t.includes('sleeve') && !t.includes('tee') && !t.includes('bodysuit') && !t.includes('onesie')) return { type: 'shorts', basePrice: 4899 };
   if (t.includes('jogger') || t.includes('sweatpant') || t.includes('track pant')) return { type: 'jogger', basePrice: 4499 };
+  // New-category prices sit BEFORE the age branches: a youth garment
+  // in a new category (e.g. Youth Removable-Strap Sandals) must price as
+  // footwear, not as a youth tee.
+  // Socks: cushioned/crew socks cost more ($11.37) than plain sublimation
+  // socks ($7.39) — $18.99 and $12.99 both clear 40% margin on those costs.
+  if (t.includes('sock')) {
+    if (t.includes('cushioned') || t.includes('crew')) return { type: 'socks', basePrice: 1899 };
+    return { type: 'socks', basePrice: 1299 };
+  }
+  // Underwear: only two blueprints exist (Men's Boxer Briefs, Women's
+  // Briefs, both AOP). $27.99 assumes ~$16.50 cost — confirm at plan time.
+  if (t.includes('boxer') || t.includes('brief')) return { type: 'underwear', basePrice: 2799 };
+  // Bras: 'bra' as a word only — 'bracelet' and 'brain' contain 'bra' as a
+  // substring and must never match. $32.99 assumes ~$19 cost — confirm.
+  if ((t.includes('sports bra') || /\bbra\b/.test(t)) && !t.includes('bracelet') && !t.includes('brain')) return { type: 'sports-bra', basePrice: 3299 };
+  // Footwear, priced per style from Printify's public "from" costs
+  // (Dec 1, 2026), each at 40%+ margin. The old flat $29.99 would have
+  // LOST money on sneakers (classic sneakers cost $42.69).
+  if (t.includes('classic') && t.includes('sneaker')) return { type: 'footwear', basePrice: 7199 };
+  if (t.includes('mesh') && t.includes('sneaker')) return { type: 'footwear', basePrice: 6299 };
+  if (t.includes('boot')) return { type: 'footwear', basePrice: 6299 };
+  if (t.includes('high') && t.includes('sneaker')) return { type: 'footwear', basePrice: 5499 };
+  if (t.includes('low') && t.includes('leather') && t.includes('sneaker')) return { type: 'footwear', basePrice: 3299 };
+  if (t.includes('low') && t.includes('sneaker')) return { type: 'footwear', basePrice: 5099 };
+  if (t.includes('sneaker')) return { type: 'footwear', basePrice: 7199 };
+  if (t.includes('removable-strap') && t.includes('sandal')) return { type: 'footwear', basePrice: 6199 };
+  if (t.includes('slide')) return { type: 'footwear', basePrice: 4199 };
+  if (t.includes('sandal')) return { type: 'footwear', basePrice: 6199 };
+  if (t.includes('flip') && t.includes('flop')) return { type: 'footwear', basePrice: 2099 };
+  if (t.includes('slipper')) return { type: 'footwear', basePrice: 1699 };
+  if (t.includes('eva')) return { type: 'footwear', basePrice: 2199 };
+  if (t.includes('clog')) return { type: 'footwear', basePrice: 2199 };
+  if (t.includes('shoe')) return { type: 'footwear', basePrice: 5499 };
   // Age segments — a youth/kids/toddler/baby garment is priced as its own
   // segment, not as an adult tee/hoodie. (Same table the bulk tool uses.)
   if (t.includes('bodysuit') || t.includes('onesie')) return { type: 'bodysuit', basePrice: 1999 };
@@ -68,7 +112,6 @@ export function classifyProduct(title, tags = []) {
   if (t.includes('jacket') || t.includes('windbreaker')) return { type: 'jacket', basePrice: 5499 };
   if (t.includes('swimsuit') || t.includes('swimwear') || t.includes('bikini')) return { type: 'swimwear', basePrice: 3999 };
   if (t.includes('jersey')) return { type: 'jersey', basePrice: 3999 };
-  if (t.includes('sandal') || t.includes('clog') || t.includes('shoe') || t.includes('slide')) return { type: 'footwear', basePrice: 2999 };
   if (t.includes('candle')) return { type: 'candle', basePrice: 1999 };
   if (t.includes('blanket') || t.includes('throw')) return { type: 'blanket', basePrice: 3499 };
   if (t.includes('tank')) return { type: 'tank', basePrice: 2999 };
