@@ -58,6 +58,42 @@ function classifyProduct(title = '') {
   // Age segments — a youth/kids/toddler/baby garment is priced as its own
   // segment, not as an adult tee/hoodie. Same table as api/shop.js.
   if (t.includes('bodysuit') || t.includes('onesie')) return { type: 'bodysuit', basePrice: 1999 };
+  // New-category prices sit BEFORE the age branches: a youth garment
+  // in a new category (e.g. Youth Removable-Strap Sandals) must price as
+  // footwear, not as a youth tee.
+  // New categories (Dec 2026) — same branches and prices as api/shop.js.
+  // Pajama and shorts must hit BEFORE the jogger branch: "Men's Jogger
+  // Shorts" contains 'jogger', and "Women's Short Pajama Set" contains
+  // 'short'. Shorts prices assume Printify's public "from" costs
+  // (shorts $28.71, pajama pants $32.81) at 40%+ margin — confirm against
+  // the live provider cost at plan time.
+  if (t.includes('pajama')) return { type: 'pajama-pants', basePrice: 5499 };
+  if (t.includes('sweat') && t.includes('short')) return { type: 'shorts', basePrice: 3999 };
+  if (t.includes('short') && !t.includes('sleeve') && !t.includes('tee') && !t.includes('bodysuit') && !t.includes('onesie')) return { type: 'shorts', basePrice: 4899 };
+  if (t.includes('sock')) {
+    if (t.includes('cushioned') || t.includes('crew')) return { type: 'socks', basePrice: 1899 };
+    return { type: 'socks', basePrice: 1299 };
+  }
+  if (t.includes('boxer') || t.includes('brief')) return { type: 'underwear', basePrice: 2799 };
+  if ((t.includes('sports bra') || /\bbra\b/.test(t)) && !t.includes('bracelet') && !t.includes('brain')) return { type: 'sports-bra', basePrice: 3299 };
+  // Footwear, priced per style from Printify's public "from" costs
+  // (Dec 1, 2026), each at 40%+ margin. A flat price would lose money on
+  // sneakers (classic sneakers cost $42.69).
+  if (t.includes('classic') && t.includes('sneaker')) return { type: 'footwear', basePrice: 7199 };
+  if (t.includes('mesh') && t.includes('sneaker')) return { type: 'footwear', basePrice: 6299 };
+  if (t.includes('boot')) return { type: 'footwear', basePrice: 6299 };
+  if (t.includes('high') && t.includes('sneaker')) return { type: 'footwear', basePrice: 5499 };
+  if (t.includes('low') && t.includes('leather') && t.includes('sneaker')) return { type: 'footwear', basePrice: 3299 };
+  if (t.includes('low') && t.includes('sneaker')) return { type: 'footwear', basePrice: 5099 };
+  if (t.includes('sneaker')) return { type: 'footwear', basePrice: 7199 };
+  if (t.includes('removable-strap') && t.includes('sandal')) return { type: 'footwear', basePrice: 6199 };
+  if (t.includes('slide')) return { type: 'footwear', basePrice: 4199 };
+  if (t.includes('sandal')) return { type: 'footwear', basePrice: 6199 };
+  if (t.includes('flip') && t.includes('flop')) return { type: 'footwear', basePrice: 2099 };
+  if (t.includes('slipper')) return { type: 'footwear', basePrice: 1699 };
+  if (t.includes('eva')) return { type: 'footwear', basePrice: 2199 };
+  if (t.includes('clog')) return { type: 'footwear', basePrice: 2199 };
+  if (t.includes('shoe')) return { type: 'footwear', basePrice: 5499 };
   if ((t.includes('youth') || t.includes('kids') || t.includes('toddler') || t.includes('infant') || t.includes('baby')) && (t.includes('hoodie') || t.includes('sweatshirt'))) {
     if (t.includes('youth')) return { type: 'youth-hoodie', basePrice: 3999 };
     if (t.includes('kids')) return { type: 'kids-hoodie', basePrice: 3999 };
