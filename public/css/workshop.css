@@ -1836,3 +1836,15 @@ body[data-mood="remembrance"] .fog-layer { opacity: 0.24; }
 
   .mystic-companion-log { max-height: 120px; }
 }
+
+/* --- Lil Mystic companion fix: Workshop Console must not cover Logout --- */
+/* The console panel is position:fixed at bottom:20px, left:20px, 360px wide
+   (styles injected by workshop.js), which puts it directly over the 280px
+   sidebar's bottom — right on top of the LOGOUT & RETURN button. Shift it
+   clear of the sidebar. !important is needed because the injected
+   <style id="workshop-ui-styles"> is appended at runtime after this sheet.
+   The mobile rule hiding the console entirely (max-width: 820px) still
+   applies — this only moves it on wider screens. */
+.workshop-console-panel {
+  left: 300px !important;
+}
