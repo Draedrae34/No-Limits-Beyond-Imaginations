@@ -397,6 +397,10 @@ class LilMystic {
   // level and the light — the visible swell happens in animate().
   onSpeak(intensity, holdMs) {
     const level = Math.max(0, Math.min(1, intensity || 0));
+    // NOTE (round 3): state.intensity is bookkeeping only — animate()
+    // drives the visual from the timed speakLevel latch, never from this
+    // field, because it is sticky and not every caller pairs onSpeak
+    // with onListen.
     this.state.intensity = level;
     if (level > 0) {
       this.speakTarget = Math.max(this.speakTarget, level);
@@ -439,15 +443,21 @@ class LilMystic {
     const elapsed = this.clock.getElapsedTime();
 
     // Speak reaction: eased level, held for the reply then settling back.
-    // Effective speak is the max of the eased latch and any live intensity
-    // (callers that drive onSpeak continuously, e.g. mic level). Fast
-    // attack so the reaction is visible at once, slow release so it
-    // settles instead of snapping off.
+    // The visual is driven ONLY by the eased latch (speakLevel), which is
+    // timed and always decays after the hold expires. It used to be
+    // Math.max(speakLevel, state.intensity) — but state.intensity is a
+    // sticky field that is only cleared by onListen(), and onListen()
+    // never fires when TTS errors before onstart (or voice is off), and
+    // workshop.js fires bare onSpeak(0.15-0.35) pulses with no matching
+    // onListen at all. So any reply left the brain flared forever: the
+    // latch decayed fine, but the sticky floor overrode it. Fast attack
+    // so the reaction is visible at once, slow release so it settles
+    // instead of snapping off.
     const now = performance.now();
     const speakTarget = now < this.speakHoldUntil ? this.speakTarget : 0;
     const easeRate = speakTarget > this.speakLevel ? 0.4 : 0.05;
     this.speakLevel += (speakTarget - this.speakLevel) * easeRate;
-    const speak = Math.max(this.speakLevel, this.state.intensity);
+    const speak = this.speakLevel;
 
     // Particles
     if (this.particles) {
