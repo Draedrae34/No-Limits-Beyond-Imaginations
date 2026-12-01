@@ -24,6 +24,11 @@
  *   tab, her replies land in the one shared chat log, and the dock
  *   mirrors that log. Spoken replies still come from the voice module
  *   alone (it watches the shared log) — no double-speaking.
+ * - History survives tab switches: a transcript owned by this module
+ *   captures every conversation line as it lands, and after any panel
+ *   rebuild both logs are re-rendered from it. Restored lines are
+ *   pre-marked data-voice-spoken so the voice module never re-speaks
+ *   history.
  *
  * No new serverless functions, no changes to api/ai.js/auth/shop,
  * no external services, no OpenAI. Every lookup is guarded — a
@@ -41,6 +46,7 @@
   var MIRROR_MAX_LINES = 6;
   var POLL_MS = 500;
   var COLLAPSE_KEY = 'mystic-companion-collapsed';
+  var CONNECTING_TEXT = 'Lil Mystic is connecting to the studio...';
 
   /* ---------- small helpers ---------- */
 
@@ -371,6 +377,68 @@
     }
   }
 
+  /* ---------- conversation transcript: history survives rebuilds ---------- */
+
+  // workshop.js initLilMysticPanel() rebuilds #lil-mystic-container
+  // innerHTML on every Mystic-tab click, destroying #mystic-chat-log and
+  // every line in it. The dock mirrors the shared log, so it went blank
+  // too. The transcript below owns the conversation in memory: every
+  // You:/Lil Mystic: line is captured as it lands, and after any rebuild
+  // both logs are re-rendered from it. Restored lines are pre-marked
+  // data-voice-spoken so the voice module never re-speaks history.
+  var transcript = []; // {who: 'user'|'system', text: string, node: Element|null}
+
+  function lineWho(line) {
+    var cls = line.className || '';
+    return cls.indexOf('mystic-user') !== -1 ? 'user' : 'system';
+  }
+
+  function isConversationLine(text) {
+    return text.indexOf('You: ') === 0 || text.indexOf('Lil Mystic: ') === 0;
+  }
+
+  function syncTranscriptFromLog() {
+    var log = $('mystic-chat-log');
+    if (!log) return;
+    var lines = log.querySelectorAll('.mystic-message');
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.getAttribute('data-companion-restored')) continue; // already in transcript
+      var text = (line.textContent || '').trim();
+      if (!text || text === CONNECTING_TEXT) continue; // placeholder: wait for its final text
+      if (!isConversationLine(text)) continue; // workshop event noise, not conversation
+      var entry = null;
+      for (var j = 0; j < transcript.length; j++) {
+        if (transcript[j].node === line) { entry = transcript[j]; break; }
+      }
+      if (entry) {
+        if (entry.text !== text) entry.text = text; // placeholder -> final reply
+      } else {
+        transcript.push({ who: lineWho(line), text: text, node: line });
+      }
+    }
+  }
+
+  function restoreChatLog() {
+    var log = $('mystic-chat-log');
+    if (!log || log.__companionRestored) return;
+    log.__companionRestored = true;
+    // Whatever the fresh log already holds (e.g. the init "hologram
+    // online" event line) stays — transcript lines go after it.
+    for (var i = 0; i < transcript.length; i++) {
+      var entry = transcript[i];
+      var line = document.createElement('div');
+      line.className = 'mystic-message mystic-' + entry.who;
+      line.textContent = entry.text;
+      line.setAttribute('data-voice-spoken', '1'); // never re-speak history
+      line.setAttribute('data-companion-restored', '1');
+      log.appendChild(line);
+      entry.node = line;
+    }
+    log.scrollTop = log.scrollHeight;
+    mirrorChatLog();
+  }
+
   /* ---------- dock mirrors the one shared chat log ---------- */
 
   var mirrorTimer = null;
@@ -401,6 +469,7 @@
     if (!log || log.__companionMirrorBound) return;
     log.__companionMirrorBound = true;
     var obs = new MutationObserver(function () {
+      syncTranscriptFromLog();
       clearTimeout(mirrorTimer);
       mirrorTimer = setTimeout(mirrorChatLog, 200);
     });
@@ -411,6 +480,7 @@
       container.__companionMirrorWatchBound = true;
       var cobs = new MutationObserver(function () {
         watchMainLog();
+        restoreChatLog();
         mirrorChatLog();
       });
       cobs.observe(container, { childList: true, subtree: true });
@@ -450,6 +520,7 @@
     wrapAskLilMystic();
     buildDock();
     watchMainLog();
+    syncTranscriptFromLog();
     watchPanelRebuilds();
     scheduleHoloCheck(FALLBACK_DELAY_MS);
     setInterval(function () {
