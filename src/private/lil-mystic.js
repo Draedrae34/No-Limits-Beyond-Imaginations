@@ -142,20 +142,102 @@ class LilMystic {
     });
   }
 
+  /**
+   * Brain hologram (2026-12-01, per Aundrae: a breathing 3D brain in real
+   * time, not the old breathing planet-orb). The brain is procedural — no
+   * model file to download — so it works wherever the old orb worked:
+   * a high-detail sphere displaced into folded gyri, a longitudinal
+   * fissure down the top midline, a gold wireframe over the folds so the
+   * ridges read as a brain, a glowing inner core, and a small brainstem.
+   * this.avatar is a Group here; every caller that touches it (setMood,
+   * onSpeak/onListen, animate, gestures, loadAvatarModel) already handles
+   * Groups as well as Meshes.
+   */
   createHologramCore() {
-    const geometry = new THREE.IcosahedronGeometry(1, 15);
-    const material = new THREE.MeshStandardMaterial({
+    const brainGeo = new THREE.SphereGeometry(1, 128, 96);
+    const pos = brainGeo.attributes.position;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const r = v.length();
+      const theta = Math.atan2(v.z, v.x);
+      const phi = Math.acos(Math.max(-1, Math.min(1, v.y / (r || 1))));
+      // Layered sine folds: reads as gyri from any angle, deterministic.
+      const folds =
+        0.055 * Math.sin(8 * theta + 2.3 * Math.sin(3 * phi)) * Math.sin(5 * phi) +
+        0.035 * Math.sin(13 * theta - 4 * phi) +
+        0.02 * Math.sin(21 * phi + 7 * theta);
+      const nr = r + folds;
+      v.normalize().multiplyScalar(nr);
+      // Longitudinal fissure: a valley along the top midline (x ~ 0, y > 0).
+      const fissure = Math.exp(-Math.pow(v.x / 0.11, 2));
+      if (v.y > 0.05) v.y -= 0.38 * fissure * Math.min(1, (v.y - 0.05) * 2 + 0.2);
+      // Brain proportions: slightly elongated front-to-back, flattened top/bottom.
+      v.x *= 1.02;
+      v.y *= 0.84;
+      v.z *= 1.22;
+      if (v.y < -0.55) v.y = -0.55 + (v.y + 0.55) * 0.4;
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    brainGeo.computeVertexNormals();
+
+    const brainMat = new THREE.MeshStandardMaterial({
       color: this.state.colors.neutral,
       emissive: this.state.colors.neutral,
-      emissiveIntensity: 1.0,
-      metalness: 0.25,
-      roughness: 0.15,
+      emissiveIntensity: 0.9,
+      metalness: 0.2,
+      roughness: 0.25,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.72,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    this.avatar = new THREE.Mesh(geometry, material);
+    this.brainMesh = new THREE.Mesh(brainGeo, brainMat);
+
+    // Gold wireframe over the same folds — the gyri ridges.
+    const wireMat = new THREE.MeshBasicMaterial({
+      color: 0xffd700,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+    });
+    wireMat.userData.keepAccent = true;
+    this.brainWire = new THREE.Mesh(brainGeo, wireMat);
+    this.brainWire.scale.setScalar(1.002);
+
+    // Glowing inner core: the pulse you see through the folds.
+    const coreGeo = new THREE.IcosahedronGeometry(0.55, 3);
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: this.state.colors.neutral,
+      emissiveIntensity: 1.4,
+      transparent: true,
+      opacity: 0.5,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    this.brainCore = new THREE.Mesh(coreGeo, coreMat);
+
+    // Brainstem, tucked under the back.
+    const stemGeo = new THREE.CylinderGeometry(0.14, 0.2, 0.55, 24);
+    const stemMat = new THREE.MeshStandardMaterial({
+      color: 0x7000ff,
+      emissive: 0x7000ff,
+      emissiveIntensity: 0.8,
+      transparent: true,
+      opacity: 0.7,
+      blending: THREE.AdditiveBlending,
+    });
+    const stem = new THREE.Mesh(stemGeo, stemMat);
+    stem.position.set(0, -0.78, -0.5);
+    stem.rotation.x = 0.55;
+
+    this.avatar = new THREE.Group();
+    this.avatar.add(this.brainMesh);
+    this.avatar.add(this.brainWire);
+    this.avatar.add(this.brainCore);
+    this.avatar.add(stem);
     this.scene.add(this.avatar);
   }
 
@@ -182,9 +264,11 @@ class LilMystic {
       return;
     }
 
-    // If avatar is a Group (GLTF)
+    // If avatar is a Group (GLTF / brain hologram)
     this.avatar.traverse((node) => {
       if (node.isMesh && node.material) {
+        // The brain's gold gyri wireframe keeps its accent color.
+        if (node.material.userData && node.material.userData.keepAccent) return;
         node.material.color.setHex(hex);
         if (node.material.emissive) node.material.emissive.setHex(hex);
       }
@@ -343,6 +427,16 @@ class LilMystic {
         breathe + this.state.intensity * 0.2
       );
       this.avatar.rotation.y += delta * 0.5;
+    }
+
+    // Brain pulse: inner core swells and the folds brighten as she speaks.
+    if (this.brainCore) {
+      const pulse = 1 + Math.sin(elapsed * 2) * 0.08 + this.state.intensity * 0.3;
+      this.brainCore.scale.setScalar(pulse);
+    }
+    if (this.brainMesh && this.brainMesh.material.emissiveIntensity !== undefined) {
+      this.brainMesh.material.emissiveIntensity =
+        0.9 + Math.sin(elapsed * 2) * 0.15 + this.state.intensity * 0.8;
     }
 
     // GLTF animations
