@@ -7,7 +7,7 @@
  * (a strict superset of main's copy) plus main's window exposure below. */
 /**
  * Phase 2: Lil Mystic Core Engine
- * 3D Hologram, Particle Field, Orbiting Rings, Reactive Lighting, Mood + Voice Reactivity
+ * 3D Hologram, Particle Field, Reactive Lighting, Mood + Voice Reactivity
  */
 
 class LilMystic {
@@ -25,10 +25,18 @@ class LilMystic {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 
     this.particles = null;
-    this.rings = [];
+    this.rings = []; // kept (empty): callers reference lm.rings, but the
+    // planet-orb orbit rings were removed with the orb look (2026-12-01).
     this.avatar = null;
     this.clock = new THREE.Clock();
     this.mixer = null;
+
+    // Speak-reaction latch: a timed, smoothly decaying pulse so the brain
+    // visibly reacts for a whole reply and settles back on its own, even
+    // if the caller fires onListen (or TTS onend/onerror) right away.
+    this.speakLevel = 0;
+    this.speakTarget = 0;
+    this.speakHoldUntil = 0;
 
     this.state = {
       intensity: 0,
@@ -82,9 +90,8 @@ class LilMystic {
     this.reactiveLight.position.set(0, 2, 2);
     this.scene.add(this.reactiveLight);
 
-    // Core elements
+    // Core elements (no orbit rings: they were planet-orb leftovers).
     this.createParticleField();
-    this.createOrbitingRings();
     this.createHologramCore();
 
     this.camera.position.z = 5;
@@ -116,30 +123,6 @@ class LilMystic {
     });
     this.particles = new THREE.Points(geometry, material);
     this.scene.add(this.particles);
-  }
-
-  createOrbitingRings() {
-    const ringConfigs = [
-      { radius: 2, color: 0x00f2ff, speed: 0.5 },
-      { radius: 2.5, color: 0x7000ff, speed: -0.3 },
-      { radius: 3, color: 0xff00d4, speed: 0.2 },
-    ];
-
-    ringConfigs.forEach((config) => {
-      const geometry = new THREE.TorusGeometry(config.radius, 0.02, 16, 100);
-      const material = new THREE.MeshBasicMaterial({
-        color: config.color,
-        transparent: true,
-        opacity: 0.4,
-        blending: THREE.AdditiveBlending,
-      });
-      const ring = new THREE.Mesh(geometry, material);
-      ring.rotation.x = Math.random() * Math.PI;
-      ring.rotation.y = Math.random() * Math.PI;
-
-      this.scene.add(ring);
-      this.rings.push({ mesh: ring, speed: config.speed });
-    });
   }
 
   /**
@@ -181,30 +164,39 @@ class LilMystic {
     }
     brainGeo.computeVertexNormals();
 
+    // Brain fill, kept dim on purpose: a bright cyan fill underneath is
+    // what washed the gold wireframe out to teal (additive gold over a
+    // bright cyan surface reads teal). The fill is a dim glow; the gold
+    // wireframe on top does the reading-as-a-brain work.
     const brainMat = new THREE.MeshStandardMaterial({
       color: this.state.colors.neutral,
       emissive: this.state.colors.neutral,
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 0.45,
       metalness: 0.2,
       roughness: 0.25,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.32,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
     this.brainMesh = new THREE.Mesh(brainGeo, brainMat);
 
-    // Gold wireframe over the same folds — the gyri ridges.
+    // Gold wireframe over the same folds — the gyri ridges. Normal
+    // blending (NOT additive): additive gold over the cyan fill below
+    // renders teal, which is why the wireframe came out cyan/teal with
+    // only a thin gold edge where it poked past the fill silhouette.
+    // Opacity 0.85 and a 1.01 lift so the lines sit clearly above the
+    // fill instead of z-fighting with it.
     const wireMat = new THREE.MeshBasicMaterial({
       color: 0xffd700,
       wireframe: true,
       transparent: true,
-      opacity: 0.28,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.85,
+      blending: THREE.NormalBlending,
     });
     wireMat.userData.keepAccent = true;
     this.brainWire = new THREE.Mesh(brainGeo, wireMat);
-    this.brainWire.scale.setScalar(1.002);
+    this.brainWire.scale.setScalar(1.01);
 
     // Glowing inner core: the pulse you see through the folds.
     const coreGeo = new THREE.IcosahedronGeometry(0.55, 3);
@@ -238,6 +230,10 @@ class LilMystic {
     this.avatar.add(this.brainWire);
     this.avatar.add(this.brainCore);
     this.avatar.add(stem);
+    // Layout offset: the Lil Mystic tab's chat panel covers the right half
+    // of the canvas, so the brain sits left of center to stay visible.
+    // Approximate (aspect-dependent) — re-check in the browser after deploy.
+    this.avatar.position.x = -0.8;
     this.scene.add(this.avatar);
   }
 
@@ -377,19 +373,37 @@ class LilMystic {
     return this.memory.lastUpgrade;
   }
 
-  // Voice hooks
-  onSpeak(intensity) {
-    this.state.intensity = intensity;
+  // Voice hooks.
+  // onSpeak latches a visible, timed pulse: the brain reacts for the
+  // whole reply and settles back on its own, even if the caller fires
+  // onListen (or TTS onend/onerror) right away — that instant reset is
+  // why chat replies showed no measurable reaction before. holdMs
+  // defaults to 1.8s; pass longer for a long reply. Note animate() owns
+  // avatar scale (it rewrites it every frame), so onSpeak only sets the
+  // level and the light — the visible swell happens in animate().
+  onSpeak(intensity, holdMs) {
+    const level = Math.max(0, Math.min(1, intensity || 0));
+    this.state.intensity = level;
+    this.speakTarget = Math.max(this.speakTarget, level);
+    this.speakHoldUntil = performance.now() + (holdMs || 1800);
 
-    const scale = 1 + intensity * 0.5;
-    if (this.avatar) this.avatar.scale.set(scale, scale, scale);
-
-    this.reactiveLight.intensity = 5 + intensity * 10;
+    this.reactiveLight.intensity = 5 + level * 10;
     this.reactiveLight.color.setHex(this.state.colors.talking);
+  }
+
+  // Call when a reply is rendered as text, so the brain reacts while she
+  // replies even when there is no audible speech (voice off, no TTS, or a
+  // canned reply). durationMs is roughly the reply length; default 3.5s.
+  speakReply(durationMs) {
+    this.onSpeak(0.9, durationMs || 3500);
   }
 
   onListen() {
     this.state.intensity = 0;
+    this.speakTarget = 0;
+    // speakLevel is NOT zeroed here: it holds until speakHoldUntil, then
+    // eases back down in animate(), so the reaction settles instead of
+    // snapping off the instant the caller reports "listening".
     const baseColor =
       this.state.colors[this.state.mood] || this.state.colors.neutral;
     this.reactiveLight.color.setHex(baseColor);
@@ -401,42 +415,53 @@ class LilMystic {
     const delta = this.clock.getDelta();
     const elapsed = this.clock.getElapsedTime();
 
+    // Speak reaction: eased level, held for the reply then settling back.
+    // Effective speak is the max of the eased latch and any live intensity
+    // (callers that drive onSpeak continuously, e.g. mic level). Fast
+    // attack so the reaction is visible at once, slow release so it
+    // settles instead of snapping off.
+    const now = performance.now();
+    const speakTarget = now < this.speakHoldUntil ? this.speakTarget : 0;
+    const easeRate = speakTarget > this.speakLevel ? 0.4 : 0.05;
+    this.speakLevel += (speakTarget - this.speakLevel) * easeRate;
+    const speak = Math.max(this.speakLevel, this.state.intensity);
+
     // Particles
     if (this.particles) {
-      const speed = 0.05 + this.state.intensity * 0.15;
+      const speed = 0.05 + speak * 0.15;
       this.particles.rotation.y += delta * speed;
       this.particles.rotation.x += delta * (speed / 2);
       this.particles.material.size =
         0.05 +
         Math.sin(elapsed * 2) * 0.01 +
-        this.state.intensity * 0.05;
+        speak * 0.05;
     }
 
-    // Rings
-    this.rings.forEach((ringObj) => {
-      ringObj.mesh.rotation.z += delta * ringObj.speed;
-      ringObj.mesh.rotation.x += delta * (ringObj.speed / 2);
-    });
-
-    // Core breathing
+    // Core breathing + speak swell: the whole brain visibly grows while
+    // she talks (was +0.2 — too small to measure next to the ±0.05
+    // breathing pulse), then settles back.
     if (this.avatar) {
       const breathe = 1 + Math.sin(elapsed * 2) * 0.05;
       this.avatar.scale.set(
-        breathe + this.state.intensity * 0.2,
-        breathe + this.state.intensity * 0.2,
-        breathe + this.state.intensity * 0.2
+        breathe + speak * 0.35,
+        breathe + speak * 0.35,
+        breathe + speak * 0.35
       );
       this.avatar.rotation.y += delta * 0.5;
     }
 
     // Brain pulse: inner core swells and the folds brighten as she speaks.
     if (this.brainCore) {
-      const pulse = 1 + Math.sin(elapsed * 2) * 0.08 + this.state.intensity * 0.3;
+      const pulse = 1 + Math.sin(elapsed * 2) * 0.08 + speak * 0.6;
       this.brainCore.scale.setScalar(pulse);
     }
     if (this.brainMesh && this.brainMesh.material.emissiveIntensity !== undefined) {
       this.brainMesh.material.emissiveIntensity =
-        0.9 + Math.sin(elapsed * 2) * 0.15 + this.state.intensity * 0.8;
+        0.45 + Math.sin(elapsed * 2) * 0.1 + speak * 1.6;
+    }
+    // Folds brighten as she speaks: the gold wireframe flares to opaque.
+    if (this.brainWire && this.brainWire.material.opacity !== undefined) {
+      this.brainWire.material.opacity = 0.85 + speak * 0.15;
     }
 
     // GLTF animations
