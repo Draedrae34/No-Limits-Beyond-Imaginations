@@ -123,6 +123,135 @@ export const PRODUCT_TYPES = [
   { key: 'preemie-bodysuit', label: 'Preemie Bodysuit / Onesie', segment: 'premature',
     groups: [['infant', 'baby'], ['bodysuit', 'onesie']], exclude: [], prefer: ['bodysuit'],
     sizeFilter: 'preemie', titlePrefix: 'Preemie' },
+  // --- Pants (new categories, Dec 2026) ---
+  // Verified against the Printify blueprint snapshot (1,324 blueprints,
+  // nlbi-live/all_blueprints.json, Nov 2026) + Printify's public catalog.
+  // Embroidery-only blanks are excluded everywhere: they have no print
+  // area for the artwork, so the sync would fail on them.
+  { key: 'aop-joggers', label: 'All-Over Print Joggers', segment: 'adult',
+    groups: [['all-over'], ['jogger']], exclude: ['short', 'embroidery'], prefer: ['athletic'] },
+  { key: 'sweatpants', label: 'Sweatpants (front print)', segment: 'adult',
+    groups: [['sweatpant']], exclude: ['all-over', 'embroidery', 'short'], prefer: ['garment-dyed', 'fleece'] },
+  { key: 'womens-pajama-pants', label: "Women's Pajama Pants (AOP)", segment: 'womens',
+    groups: [['women'], ['pajama'], ['pant']], exclude: ['set', 'satin'], prefer: [] },
+  { key: 'mens-pajama-pants', label: "Men's Pajama Pants (AOP)", segment: 'mens',
+    groups: [['men'], ['pajama'], ['pant']], exclude: ['set'], prefer: [] },
+  // --- Shorts (new categories, Dec 2026) ---
+  // No kids/youth/baby shorts exist in the Printify catalog — shorts are
+  // adults only (men's, women's, unisex). "Short sleeve" garments are
+  // excluded everywhere so tees and bodysuits never match a shorts type.
+  { key: 'aop-sports-shorts-mens', label: "Men's Sports Shorts (AOP)", segment: 'mens',
+    groups: [['men'], ['sports'], ['short']], exclude: ['sleeve', 'tee', 'bodysuit', 'onesie'], prefer: [] },
+  { key: 'aop-basketball-shorts', label: 'Basketball Shorts (AOP)', segment: 'adult',
+    groups: [['basketball'], ['short']], exclude: ['sleeve', 'tee', 'rib', 'training'], prefer: [] },
+  { key: 'aop-board-shorts-mens', label: "Men's Board Shorts (AOP)", segment: 'mens',
+    groups: [['men'], ['board'], ['short']], exclude: [], prefer: [] },
+  { key: 'aop-jogger-shorts-mens', label: "Men's Jogger Shorts (AOP)", segment: 'mens',
+    groups: [['men'], ['jogger'], ['short']], exclude: [], prefer: [] },
+  { key: 'aop-casual-shorts-womens', label: "Women's Casual Shorts (AOP)", segment: 'womens',
+    groups: [['women'], ['casual'], ['short']], exclude: ['sleeve', 'tee'], prefer: [] },
+  { key: 'aop-biker-shorts-womens', label: "Women's Biker Shorts (AOP)", segment: 'womens',
+    groups: [['women'], ['biker'], ['short']], exclude: [], prefer: [] },
+  { key: 'aop-workout-shorts-womens', label: "Women's Workout Shorts (AOP)", segment: 'womens',
+    groups: [['women'], ['workout'], ['short']], exclude: [], prefer: [] },
+  { key: 'aop-yoga-shorts-womens', label: "Women's Yoga Shorts (AOP)", segment: 'womens',
+    groups: [['women'], ['yoga'], ['short']], exclude: [], prefer: [] },
+  { key: 'aop-relaxed-shorts-womens', label: "Women's Relaxed Shorts (AOP)", segment: 'womens',
+    groups: [['women'], ['relaxed'], ['short']], exclude: [], prefer: [] },
+  { key: 'aop-shorts-womens', label: "Women's Shorts (AOP)", segment: 'womens',
+    groups: [['women'], ['short']], exclude: ['sleeve', 'tee', 'pajama', 'set', 'casual', 'biker', 'workout', 'yoga', 'relaxed'], prefer: [] },
+  { key: 'aop-beach-shorts-mens', label: "Men's Beach Shorts (AOP)", segment: 'mens',
+    groups: [['men'], ['beach'], ['short']], exclude: [], prefer: [] },
+  { key: 'aop-swim-shorts-mens', label: "Men's Swim Shorts (AOP)", segment: 'mens',
+    groups: [['men'], ['swim'], ['short']], exclude: [], prefer: [] },
+  { key: 'aop-long-shorts', label: 'Athletic Long Shorts (AOP)', segment: 'adult',
+    groups: [['athletic'], ['long'], ['short']], exclude: [], prefer: [] },
+  { key: 'sweat-shorts', label: 'Fleece Sweat Shorts (front print)', segment: 'adult',
+    groups: [['fleece'], ['sweat'], ['short']], exclude: ['all-over', 'sleeve', 'tee'], prefer: ['garment-dyed', 'lightweight'] },
+  // --- Underwear (new categories, Dec 2026) ---
+  // Printify carries exactly two underwear blueprints: Men's Boxer Briefs
+  // (AOP) and Women's Briefs (AOP). No kids underwear exists.
+  { key: 'aop-boxer-briefs-mens', label: "Men's Boxer Briefs (AOP)", segment: 'mens',
+    groups: [['men'], ['boxer'], ['brief']], exclude: [], prefer: [] },
+  { key: 'aop-briefs-womens', label: "Women's Briefs (AOP)", segment: 'womens',
+    groups: [['women'], ['brief']], exclude: [], prefer: [] },
+  // --- Socks (new categories, Dec 2026) ---
+  // All Printify socks are adult/unisex; no kids socks exist. The EU-only
+  // sublimation crew socks are excluded — USA sizes only.
+  { key: 'aop-socks', label: 'Sublimation Socks (AOP)', segment: 'adult',
+    groups: [['sublimation'], ['sock']], exclude: ['eu', 'crew'], prefer: [] },
+  { key: 'aop-crew-socks', label: 'Sublimation Crew Socks (AOP)', segment: 'adult',
+    groups: [['sublimation'], ['crew'], ['sock']], exclude: ['eu'], prefer: [] },
+  { key: 'crew-socks', label: 'Cushioned Crew Socks', segment: 'adult',
+    groups: [['cushioned'], ['crew'], ['sock']], exclude: [], prefer: [] },
+  { key: 'socks', label: 'Crew Socks', segment: 'adult',
+    groups: [['crew'], ['sock']], exclude: ['sublimation', 'cushioned', 'padded', 'eu'], prefer: [] },
+  // --- Shoes (new categories, Dec 2026) ---
+  // Printify shoes are AOP/sublimation on mesh or canvas — the artwork
+  // covers the whole shoe. Kids' shoes exist only as sandals and EVA
+  // clogs; there are no baby/toddler shoes in the catalog.
+  { key: 'sneakers-mens-high', label: "Men's High Top Sneakers", segment: 'mens',
+    groups: [['men'], ['high'], ['top'], ['sneaker']], exclude: ['classic', 'leather'], prefer: [] },
+  { key: 'sneakers-mens-low', label: "Men's Low Top Sneakers", segment: 'mens',
+    groups: [['men'], ['low'], ['top'], ['sneaker']], exclude: ['classic', 'leather'], prefer: [] },
+  { key: 'sneakers-mens-classic', label: "Men's Classic Sneakers", segment: 'mens',
+    groups: [['men'], ['classic'], ['sneaker']], exclude: [], prefer: [] },
+  { key: 'sneakers-mens-mesh', label: "Men's Mesh Sneakers", segment: 'mens',
+    groups: [['men'], ['mesh'], ['sneaker']], exclude: [], prefer: [] },
+  { key: 'sneakers-womens-high', label: "Women's High Top Sneakers", segment: 'womens',
+    groups: [['women'], ['high'], ['top'], ['sneaker']], exclude: ['classic', 'leather'], prefer: [] },
+  { key: 'sneakers-womens-low', label: "Women's Low Top Sneakers", segment: 'womens',
+    groups: [['women'], ['low'], ['top'], ['sneaker']], exclude: ['classic', 'leather'], prefer: [] },
+  { key: 'sneakers-womens-classic', label: "Women's Classic Sneakers", segment: 'womens',
+    groups: [['women'], ['classic'], ['sneaker']], exclude: [], prefer: [] },
+  { key: 'sneakers-womens-mesh', label: "Women's Mesh Sneakers", segment: 'womens',
+    groups: [['women'], ['mesh'], ['sneaker']], exclude: [], prefer: [] },
+  { key: 'sneakers-mens', label: "Men's Sneakers", segment: 'mens',
+    groups: [['men'], ['sneaker']], exclude: ['high', 'low', 'classic', 'mesh', 'leather'], prefer: [] },
+  { key: 'sneakers-womens', label: "Women's Sneakers", segment: 'womens',
+    groups: [['women'], ['sneaker']], exclude: ['high', 'low', 'classic', 'mesh', 'leather'], prefer: [] },
+  { key: 'sneakers-mens-leather', label: "Men's Low-Top Leather Sneakers", segment: 'mens',
+    groups: [['men'], ['leather'], ['sneaker']], exclude: [], prefer: [] },
+  { key: 'sneakers-womens-leather', label: "Women's Low-Top Leather Sneakers", segment: 'womens',
+    groups: [['women'], ['leather'], ['sneaker']], exclude: [], prefer: [] },
+  { key: 'sandals-mens', label: "Men's Slide Sandals", segment: 'mens',
+    groups: [['men'], ['slide'], ['sandal']], exclude: [], prefer: [] },
+  { key: 'sandals-womens', label: "Women's Slide Sandals", segment: 'womens',
+    groups: [['women'], ['slide'], ['sandal']], exclude: [], prefer: [] },
+  { key: 'sandals-strap-mens', label: "Men's Removable-Strap Sandals", segment: 'mens',
+    groups: [['men'], ['removable-strap'], ['sandal']], exclude: [], prefer: [] },
+  { key: 'sandals-strap-womens', label: "Women's Removable-Strap Sandals", segment: 'womens',
+    groups: [['women'], ['removable-strap'], ['sandal']], exclude: [], prefer: [] },
+  { key: 'sandals-strap-youth', label: 'Youth Removable-Strap Sandals', segment: 'youth',
+    groups: [['youth'], ['removable-strap'], ['sandal']], exclude: [], prefer: [] },
+  { key: 'flip-flops', label: 'Flip Flops', segment: 'adult',
+    groups: [['flip'], ['flop']], exclude: ['case', 'bottle'], prefer: [] },
+  { key: 'slippers-mens', label: "Men's Indoor Slippers", segment: 'mens',
+    groups: [['men'], ['indoor'], ['slipper']], exclude: [], prefer: [] },
+  { key: 'slippers-womens', label: "Women's Indoor Slippers", segment: 'womens',
+    groups: [['women'], ['indoor'], ['slipper']], exclude: [], prefer: [] },
+  { key: 'boots-mens', label: "Men's Fur and Leather Boots", segment: 'mens',
+    groups: [['men'], ['fur'], ['leather'], ['boot']], exclude: [], prefer: [] },
+  { key: 'boots-womens', label: "Women's Fur and Leather Boots", segment: 'womens',
+    groups: [['women'], ['fur'], ['leather'], ['boot']], exclude: [], prefer: [] },
+  { key: 'eva-shoes', label: 'EVA Foam Rubber Shoes (AOP)', segment: 'adult',
+    groups: [['eva'], ['foam'], ['shoe']], exclude: ['kid', 'clog'], prefer: [] },
+  { key: 'eva-clogs-kids', label: "Kid's EVA Foam Clogs (AOP)", segment: 'kids',
+    groups: [['kid'], ['eva'], ['foam'], ['clog']], exclude: [], prefer: [] },
+  // --- Bras (new categories, Dec 2026) ---
+  // Printify carries two bras: Polyester Sports Bra (AOP) and Women's
+  // Luxe Bra. There is NO lingerie in the Printify catalog at all — no
+  // lingerie sets, teddies, or chemises — so no lingerie type is added.
+  // ('bra' must never match 'bracelet'/'brain': the matcher is word-based
+  // so 'bracelet' does not match the keyword 'bra', and the excludes below
+  // are a second layer of protection.)
+  { key: 'aop-sports-bra', label: 'Polyester Sports Bra (AOP)', segment: 'womens',
+    groups: [['sports'], ['bra']], exclude: ['bracelet', 'brain'], prefer: ['polyester'] },
+  { key: 'luxe-bra-womens', label: "Women's Luxe Bra", segment: 'womens',
+    groups: [['women'], ['luxe'], ['bra']], exclude: ['bracelet', 'brain'], prefer: [] },
+  // NOTE — not carried by Printify, so deliberately NOT added as types:
+  // lingerie (no lingerie blueprints exist), kids/youth/baby shorts,
+  // kids underwear, kids socks, baby/toddler shoes.
 ];
 
 export const DEFAULT_TYPES = PRODUCT_TYPES.map((t) => t.key);
@@ -189,7 +318,15 @@ function stem(word) {
 }
 
 function titleWords(title) {
-  return new Set(String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(/\s+/).filter(Boolean).map(stem));
+  const words = new Set(String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(/\s+/).filter(Boolean).map(stem));
+  // Printify blueprint titles mark all-over-print garments "(AOP)", never
+  // with the words "all over" — 0 of 1,324 catalog titles contain them,
+  // while 113 carry the (AOP) token. So the 'aop' token counts as 'all' +
+  // 'over' for keyword matching. Without this, every aop-* type (including
+  // the pre-existing aop-tee / aop-hoodie / aop-leggings) matches nothing,
+  // and the 'all-over' excludes on front-print types never fire either.
+  if (words.has('aop')) { words.add('all'); words.add('over'); }
+  return words;
 }
 
 function keywordMatches(words, kw) {
