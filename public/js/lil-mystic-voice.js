@@ -172,6 +172,10 @@
       // Speech only ever follows a user interaction (a reply only exists
       // because the user sent a message), so this never autoplays cold.
       if (state.userInteracted) speak(text);
+      // Visual speak reaction: the brain reacts while she replies even
+      // when voice is off or TTS never fires (canned replies).
+      var lm = lilMystic();
+      if (lm && typeof lm.speakReply === 'function') safe(function () { lm.speakReply(Math.min(9000, Math.max(2500, text.length * 90))); });
     });
   }
 
