@@ -37,6 +37,12 @@ class LilMystic {
     this.speakLevel = 0;
     this.speakTarget = 0;
     this.speakHoldUntil = 0;
+    // Rotation speed eases down while she speaks so the swell reads
+    // instead of being swamped by the spin (round 2).
+    this.rotSpeed = 0.35;
+    // Fit factor: shrinks the brain a little so its full speak swell
+    // stays inside a narrow holo column (round 2 — see onWindowResize).
+    this.avatarFitScale = 0.9;
 
     this.state = {
       intensity: 0,
@@ -77,6 +83,12 @@ class LilMystic {
     this.renderer.toneMapping = THREE.ReinhardToneMapping;
     this.renderer.toneMappingExposure = 2.0;
     this.container.appendChild(this.renderer.domElement);
+    // Keep the camera aspect in step with the buffer size above (the
+    // constructor's clientWidth/clientHeight can be 0/NaN if the panel
+    // hasn't laid out yet); onWindowResize() takes over with the real
+    // laid-out size as soon as it exists.
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
 
     // Lighting
     const ambientLight = new THREE.AmbientLight(0x404040, 2);
@@ -230,10 +242,12 @@ class LilMystic {
     this.avatar.add(this.brainWire);
     this.avatar.add(this.brainCore);
     this.avatar.add(stem);
-    // Layout offset: the Lil Mystic tab's chat panel covers the right half
-    // of the canvas, so the brain sits left of center to stay visible.
-    // Approximate (aspect-dependent) — re-check in the browser after deploy.
-    this.avatar.position.x = -0.8;
+    // Small left bias so the brain reads clear of the chat panel. The
+    // real clipping fix is in onWindowResize (round 2): the canvas used
+    // to overflow the holo column, so the panel edge sliced the brain —
+    // no world-space offset could fix that. -0.8 overshot once the
+    // canvas is sized right; -0.35 centers it with margin on both sides.
+    this.avatar.position.x = -0.35;
     this.scene.add(this.avatar);
   }
 
@@ -384,8 +398,10 @@ class LilMystic {
   onSpeak(intensity, holdMs) {
     const level = Math.max(0, Math.min(1, intensity || 0));
     this.state.intensity = level;
-    this.speakTarget = Math.max(this.speakTarget, level);
-    this.speakHoldUntil = performance.now() + (holdMs || 1800);
+    if (level > 0) {
+      this.speakTarget = Math.max(this.speakTarget, level);
+      this.speakHoldUntil = performance.now() + (holdMs || 1800);
+    }
 
     this.reactiveLight.intensity = 5 + level * 10;
     this.reactiveLight.color.setHex(this.state.colors.talking);
@@ -395,15 +411,22 @@ class LilMystic {
   // replies even when there is no audible speech (voice off, no TTS, or a
   // canned reply). durationMs is roughly the reply length; default 3.5s.
   speakReply(durationMs) {
-    this.onSpeak(0.9, durationMs || 3500);
+    const ms = durationMs || 3500;
+    // Diagnostic: the next browser check can confirm the hook fired by
+    // looking for this line in the console when a reply lands.
+    console.log('[LilMystic] speakReply: reacting for ' + ms + 'ms');
+    this.onSpeak(0.9, ms);
   }
 
   onListen() {
     this.state.intensity = 0;
-    this.speakTarget = 0;
-    // speakLevel is NOT zeroed here: it holds until speakHoldUntil, then
-    // eases back down in animate(), so the reaction settles instead of
-    // snapping off the instant the caller reports "listening".
+    // Do NOT zero speakTarget here. The speak hold owns the reaction's
+    // decay — animate() drops the target once speakHoldUntil passes.
+    // Round 1 zeroed the target here, and that is why chat replies
+    // showed no reaction: TTS onend/onerror fires almost immediately
+    // in some browsers (no voices / instant error), killing the latched
+    // pulse a fraction of a second after the reply appeared, before
+    // any measurement could see it.
     const baseColor =
       this.state.colors[this.state.mood] || this.state.colors.neutral;
     this.reactiveLight.color.setHex(baseColor);
@@ -438,26 +461,28 @@ class LilMystic {
     }
 
     // Core breathing + speak swell: the whole brain visibly grows while
-    // she talks (was +0.2 — too small to measure next to the ±0.05
-    // breathing pulse), then settles back.
+    // she talks, then settles back. Breathing is slow and deep on
+    // purpose (round 2): the old ±5% pulse at 2 rad/s was unreadable
+    // next to the rotation, so the breath is now ±9% over ~5s and the
+    // rotation eases almost to a stop while she speaks, so the swell
+    // reads instead of being swamped by the spin.
     if (this.avatar) {
-      const breathe = 1 + Math.sin(elapsed * 2) * 0.05;
-      this.avatar.scale.set(
-        breathe + speak * 0.35,
-        breathe + speak * 0.35,
-        breathe + speak * 0.35
-      );
-      this.avatar.rotation.y += delta * 0.5;
+      const breathe = 1 + Math.sin(elapsed * 1.2) * 0.09;
+      const targetRot = speak > 0.25 ? 0.06 : 0.35;
+      this.rotSpeed += (targetRot - this.rotSpeed) * 0.05;
+      const s = (breathe + speak * 0.5) * this.avatarFitScale;
+      this.avatar.scale.set(s, s, s);
+      this.avatar.rotation.y += delta * this.rotSpeed;
     }
 
     // Brain pulse: inner core swells and the folds brighten as she speaks.
     if (this.brainCore) {
-      const pulse = 1 + Math.sin(elapsed * 2) * 0.08 + speak * 0.6;
+      const pulse = 1 + Math.sin(elapsed * 1.2) * 0.12 + speak * 1.0;
       this.brainCore.scale.setScalar(pulse);
     }
     if (this.brainMesh && this.brainMesh.material.emissiveIntensity !== undefined) {
       this.brainMesh.material.emissiveIntensity =
-        0.45 + Math.sin(elapsed * 2) * 0.1 + speak * 1.6;
+        0.45 + Math.sin(elapsed * 1.2) * 0.1 + speak * 2.2;
     }
     // Folds brighten as she speaks: the gold wireframe flares to opaque.
     if (this.brainWire && this.brainWire.material.opacity !== undefined) {
@@ -472,11 +497,24 @@ class LilMystic {
 
   onWindowResize() {
     if (!this.container) return;
-    const width = Math.max(this.container.clientWidth, this.minWidth);
-    const height = Math.max(this.container.clientHeight, this.minHeight);
-    this.camera.aspect = width / height;
+    // ROOT CAUSE of the chat panel slicing the brain (round 2): the old
+    // code sized the renderer with Math.max(clientWidth, 640), and
+    // THREE's setSize writes EXPLICIT pixel styles onto the canvas,
+    // overwriting the 100% style init() set. In a holo column narrower
+    // than 640px the canvas became 640px wide inside a ~400px div, and
+    // .mystic-holo's overflow:hidden sliced it at the panel's left edge
+    // — no world-space offset could fix that. So: use the real laid-out
+    // size (skip the call entirely if the container hasn't measured
+    // yet — a later call sizes it), and re-assert the fluid 100% style
+    // after every setSize so the canvas can never overflow its column.
+    const cw = this.container.clientWidth;
+    const ch = this.container.clientHeight;
+    if (!cw || !ch) return;
+    this.camera.aspect = cw / ch;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(cw, ch);
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
   }
 
   /**
