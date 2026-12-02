@@ -2158,7 +2158,6 @@
                 <span class="aurora-orb orb-two"></span>
                 <span class="aurora-orb orb-three"></span>
             </div>
-            <div class="voice-hud" id="voice-hud">Tap to enable onboard voice + engine audio</div>
             <div class="logo-wallpaper" id="logo-wallpaper"></div>
             <div class="logo-ghost" id="logo-ghost"></div>
             <div class="plasma-effect" id="plasma-effect"></div>
@@ -2930,8 +2929,7 @@
                 if (experienceStarted) return;
                 experienceStarted = true;
                 voiceHud?.classList.add("hidden");
-                prepareVoice();
-                startAmbientAudio();
+                // Sound is off: no ambient audio or voice on landing.
                 if (voiceSynth) {
                     try {
                         voiceSynth.cancel();
@@ -2950,7 +2948,7 @@
             window.addEventListener("load", () => {
                 createParticles();
                 initStarCanvas();
-                prepareVoice();
+                // Sound is off: voice not prepared.
                 resizeParticlesCanvas();
                 // Typewriter loop bypassed for revolutionary design
                 if (AUTO_LAUNCH_STORY) {
@@ -3142,6 +3140,5 @@
         </script>
         <script defer src="cinematic-transitions.js"></script>
         <script defer src="galaxy-particles.js"></script>
-        <script defer src="cosmic-sounds.js"></script>
     </body>
 </html>

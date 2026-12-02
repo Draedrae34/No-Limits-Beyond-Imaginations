@@ -10,7 +10,7 @@ class PortalTransition {
         this.ctx = null;
         this.audioContext = null;
         this.isActive = false;
-        this.isMuted = false;
+        this.isMuted = true; // Sound off by default
         this.particles = [];
         this.animationId = null;
         this.time = 0;
@@ -116,7 +116,8 @@ class PortalTransition {
         if (!toggle) {
             toggle = document.createElement('button');
             toggle.className = 'portal-sound-toggle';
-            toggle.innerHTML = '🔊';
+            toggle.innerHTML = '🔇';
+            toggle.classList.add('muted');
             toggle.title = 'Toggle Portal Sound Effects';
             document.body.appendChild(toggle);
         }
