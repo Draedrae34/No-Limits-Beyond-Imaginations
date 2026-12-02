@@ -39,7 +39,6 @@ function resolveUploadUrl(uploadData) {
   if (uploadData.filename) return `/uploads/${uploadData.filename}`;
   return null;
 }
-};
 
 window.lilMystic = null;
 
@@ -375,7 +374,7 @@ function renderMysticStatus() {
     statusEl.classList.add('status-ready');
     statusEl.classList.remove('status-waiting');
   } else if (window.nlblAI && window.nlblAI.failed) {
-    statusEl.textContent = 'LOCAL AI FAILED — using server fallback';
+    statusEl.textContent = 'BROWSER AI OFFLINE — server brain primary';
     statusEl.classList.add('status-waiting');
     statusEl.classList.remove('status-ready');
   } else {
@@ -441,8 +440,8 @@ function getLawfulDeviceRecoveryReply() {
 }
 function parseMysticMemoryCommand(message) {
   const lower = message.toLowerCase().trim();
-  if (/^(remember|memorize|store)\b/.test(lower)) {
-    const payload = message.replace(/^(remember|memorize|store)\s*/i, '').trim();
+  if (/^(remember|memorize|store|photographic memory|photographic)\b/.test(lower)) {
+    const payload = message.replace(/^(remember|memorize|store|photographic memory|photographic)\s*/i, '').trim();
     const [label, ...rest] = payload.split(':');
     return {
       type: 'remember',
@@ -479,6 +478,23 @@ function parseMysticMemoryCommand(message) {
     };
   }
 
+  if (/^(mimic|mimic this|repeat after me)\b/.test(lower)) {
+    const content = message.replace(/^(mimic|mimic this|repeat after me)[\s:,-]*/i, '').trim();
+    return {
+      type: 'mimic',
+      label: `copy-${Date.now()}`,
+      content,
+    };
+  }
+
+  if (/^(upgrade|self-upgrade|self upgrade)\b/.test(lower)) {
+    const payload = message.replace(/^(upgrade|self-upgrade|self upgrade)\s*/i, '').trim();
+    return {
+      type: 'upgrade',
+      label: payload || 'adaptive core',
+    };
+  }
+
   return null;
 }
 
@@ -496,8 +512,12 @@ async function askLilMystic(message) {
   const memoryCommand = parseMysticMemoryCommand(message);
   if (memoryCommand && window.lilMystic) {
     if (memoryCommand.type === 'remember') {
-      window.lilMystic.rememberSnapshot(memoryCommand.label, memoryCommand.content);
-      placeholder.textContent = `Lil Mystic: Memory captured as “${memoryCommand.label}”. I will remember it without needing a storage department.`;
+      if (!memoryCommand.content) {
+        placeholder.textContent = 'Lil Mystic: Nothing to remember — tell me what to remember after the word “remember”.';
+      } else {
+        window.lilMystic.rememberSnapshot(memoryCommand.label, memoryCommand.content);
+        placeholder.textContent = `Lil Mystic: Memory captured as “${memoryCommand.label}”. I will remember it without needing a storage department.`;
+      }
       window.lilMystic.performGesture('affirm');
       window.lilMystic.onSpeak(0.2);
       updateMysticMemoryPanel();
@@ -548,8 +568,35 @@ async function askLilMystic(message) {
     }
 
     if (memoryCommand.type === 'copy') {
-      window.lilMystic.copyToMemory(memoryCommand.label, memoryCommand.content);
-      placeholder.textContent = `Lil Mystic: Copycat memory stored as “${memoryCommand.label}”. I can recreate it and evolve from it anytime.`;
+      if (!memoryCommand.content) {
+        placeholder.textContent = 'Lil Mystic: Nothing to copy — give me the words to copy.';
+      } else {
+        window.lilMystic.copyToMemory(memoryCommand.label, memoryCommand.content);
+        placeholder.textContent = `Lil Mystic: Copycat memory stored as “${memoryCommand.label}”. I can recreate it and evolve from it anytime.`;
+      }
+      window.lilMystic.performGesture('affirm');
+      window.lilMystic.onSpeak(0.2);
+      updateMysticMemoryPanel();
+      return;
+    }
+
+    if (memoryCommand.type === 'mimic') {
+      // Copycat means repeat it back, word for word — and keep a copy.
+      if (memoryCommand.content) {
+        window.lilMystic.copyToMemory(memoryCommand.label, memoryCommand.content);
+        placeholder.textContent = `Lil Mystic: ${memoryCommand.content}`;
+      } else {
+        placeholder.textContent = 'Lil Mystic: Nothing to copy — give me the words after “mimic”.';
+      }
+      window.lilMystic.performGesture('affirm');
+      window.lilMystic.onSpeak(0.2);
+      updateMysticMemoryPanel();
+      return;
+    }
+
+    if (memoryCommand.type === 'upgrade') {
+      const result = window.lilMystic.selfUpgrade(memoryCommand.label);
+      placeholder.textContent = `Lil Mystic: Upgraded myself to “${result?.level || memoryCommand.label}”. No storage department needed — the upgrade lives in this session.`;
       window.lilMystic.performGesture('affirm');
       window.lilMystic.onSpeak(0.2);
       updateMysticMemoryPanel();
@@ -557,59 +604,67 @@ async function askLilMystic(message) {
     }
   }
 
-  if (window.nlblAI && !window.nlblAI.isReady) {
-    await window.nlblAI.initialize();
-    renderMysticStatus();
+  // Conversation history lives in the page session (state.mystic.chatHistory)
+  // and is sent to the server brain on every turn, so Lil Mystic remembers
+  // the conversation without any database — no storage department.
+  const memorySummary = window.lilMystic?.summarizeMemory?.() || '';
+  state.mystic.chatHistory.push({ role: 'user', content: message });
+  if (state.mystic.chatHistory.length > 20) {
+    state.mystic.chatHistory.splice(0, state.mystic.chatHistory.length - 20);
   }
 
-  const memorySummary = window.lilMystic?.summarizeMemory?.() || 'No memory snapshots yet.';
+  // Payload copy: attach the in-session memory snapshots as context on this
+  // turn only (the stored history keeps the raw message).
+  const payloadMessages = state.mystic.chatHistory.map((m) => ({ ...m }));
+  if (memorySummary) {
+    const lastUser = [...payloadMessages].reverse().find((m) => m.role === 'user');
+    if (lastUser) {
+      lastUser.content += `\n\n[Memory snapshots I hold right now:\n${memorySummary}]`;
+    }
+  }
 
-
-${memorySummary}
-
-Request: ${message}`, 180);
-  // Try streaming AI response from server (SSE-style over fetch streaming). Falls back to agent API or canned reply.
-  let usedStream = false;
+  let reply = null;
   try {
-    await streamLilMystic(message, (token) => {
-      if (placeholder) {
-        // append tokens incrementally
-        if (!placeholder._text) placeholder._text = '';
-        placeholder._text += token;
-        placeholder.textContent = `Lil Mystic: ${placeholder._text}`;
-      }
-    }, () => {
-      window.lilMystic?.performGesture('affirm');
-      window.lilMystic?.onSpeak(0.25);
-    }, (err) => {
-      console.warn('Lil Mystic stream failed:', err);
-    });
-    usedStream = true;
+    // Server brain (local Ollama via /api/ai/chat) is primary.
+    reply = await fetchMysticResponse(payloadMessages);
   } catch (err) {
     console.warn('Stream attempt failed, falling back:', err);
   }
 
-  if (!usedStream) {
-    let reply = null;
+  if (!reply) {
+    // Offline last resort only: the in-browser distilgpt2 model.
     try {
-      if (window.nlblAI && window.nlblAI.isReady) {
-        reply = await window.nlblAI.generateText(`You are Lil Mystic, the all-seeing creator. You are a private AI assistant with photographic memory, perfect continuity, and a builder-fabricator mindset. You can create code, algorithms, designs, beats, lyrics, image prompts, video concepts, and full creative productions. You remember important details across the conversation without needing a separate storage department. Do not help bypass phone passcodes, PINs, SIM locks, carrier locks, provider locks, FRP, or Google account verification; only provide lawful owner recovery guidance for device access requests. Keep the following memory summary in mind while answering:\n\n${memorySummary}\n\nRequest: ${message}`, 180);
+      if (window.nlblAI && !window.nlblAI.isReady && !window.nlblAI.failed) {
+        await window.nlblAI.initialize();
+        renderMysticStatus();
       }
-      if (!reply) {
-        reply = await fetchMysticResponse(message);
+      if (window.nlblAI && window.nlblAI.isReady) {
+        reply = await window.nlblAI.generateText(`You are Lil Mystic, a private AI assistant with photographic memory and code-copy mastery. Keep the following memory summary in mind while answering:
+
+${memorySummary || 'No memory snapshots yet.'}
+
+Request: ${message}`, 150);
       }
     } catch (err) {
-      console.error('Lil Mystic chat error:', err);
+      console.warn('Local browser AI failed:', err);
     }
-
-    if (!reply) {
-      reply = `Lil Mystic is listening. Ask for beats, lyrics, design ideas, or shop and order help.`;
-    }
-
-    if (placeholder) placeholder.textContent = `Lil Mystic: ${reply}`;
-    window.lilMystic?.performGesture('affirm');
-    window.lilMystic?.onSpeak(0.25);
   }
+
+  if (!reply) {
+    // Last resort: canned reply. Drop the failed user turn so the history
+    // stays coherent for the next turn.
+    state.mystic.chatHistory.pop();
+    reply = `Lil Mystic is listening. Ask for beats, lyrics, design ideas, or shop and order help.`;
+  } else {
+    state.mystic.chatHistory.push({ role: 'assistant', content: reply });
+    if (state.mystic.chatHistory.length > 20) {
+      state.mystic.chatHistory.splice(0, state.mystic.chatHistory.length - 20);
+    }
+  }
+
+  if (placeholder) placeholder.textContent = `Lil Mystic: ${reply}`;
+  window.lilMystic?.performGesture('affirm');
+  window.lilMystic?.onSpeak(0.25);
 }
 
 // Stream helper: POST to /api/ai/stream with messages and parse SSE-style events
@@ -662,10 +717,10 @@ async function streamLilMystic(message, onToken, onDone, onError) {
 
 async function fetchAIFallback(prompt) {
   try {
-    const data = await fetchJSON('/api/agent', {
+    const data = await fetchJSON('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'chat', message: prompt }),
+      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }] }),
     });
     return data.reply || null;
   } catch (err) {
@@ -674,23 +729,31 @@ async function fetchAIFallback(prompt) {
   }
 }
 
-async function fetchMysticResponse(message) {
-  if (isDeviceBypassRequest(message)) {
-    return getLawfulDeviceRecoveryReply();
-  }
-
+// Server brain (local Ollama via /api/ai/chat). Sends the full conversation
+// history so Lil Mystic remembers the session. Returns the reply text, or
+// null when the server is unreachable (the caller then tries the offline
+// in-browser model). The `brain` flag tells the UI whether the reply came
+// from the local model or the canned fallback.
+async function fetchMysticResponse(messages) {
   try {
-    const data = await fetchJSON('/api/agent', {
+    const data = await fetchJSON('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'chat', message }),
+      body: JSON.stringify({ messages }),
     });
-    if (data.reply) return data.reply;
+    if (data.brain === 'fallback') {
+      const statusEl = document.getElementById('mystic-status');
+      if (statusEl) {
+        statusEl.textContent = 'LOCAL BRAIN OFFLINE — canned replies';
+        statusEl.classList.add('status-waiting');
+        statusEl.classList.remove('status-ready');
+      }
+    }
+    return data.reply || null;
   } catch (err) {
-    console.warn('Agent fallback failed:', err);
+    console.warn('Mystic server chat failed:', err);
+    return null;
   }
-
-  return buildLilMysticCreativeReply(message);
 }
 
 window.addEventListener('ai-assistant-ready', renderMysticStatus);
@@ -1948,6 +2011,7 @@ async function loadProducts() {
         <td>${escapeHTML(String(product.id))}</td>
         <td>${escapeHTML(product.name)}</td>
         <td>${formatCurrency(product.price)}</td>
+        <td>${escapeHTML(product.status || 'live')}</td>
         <td>${product.active ? "Yes" : "No"}</td>
         <td>
           <button data-id="${product.id}" class="prod-edit action-btn">Edit</button>
@@ -2074,6 +2138,215 @@ async function saveProduct() {
   }
 }
 
+// --- Mass Products (Printify bulk create, staged) --------------------------
+// Designs get in by uploading files here — each file goes to /api/product-upload
+// (Vercel Blob, public URL) and that URL is what Printify fetches.
+//   Preview      -> POST /api/mass-products { step: 'plan' }        (read-only)
+//   Create drafts-> POST /api/mass-products { step: 'drafts', confirm: true }
+//   Sync drafts  -> POST /api/mass-products { step: 'sync', confirm: true }
+// Drafts are stored in the workshop first; only Sync touches Printify.
+async function uploadMassDesignFiles(files) {
+  const designs = [];
+  for (const file of files) {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch("/api/product-upload", { method: "POST", credentials: 'include', body: fd });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || `Upload failed for ${file.name}.`);
+    }
+    designs.push({ url: data.image_url || data.url, fileName: file.name });
+  }
+  return designs;
+}
+
+function renderMassPlan(planEl, plan) {
+  if (!plan || !plan.items) { planEl.textContent = ""; return; }
+  const lines = [];
+  if (plan.bySegment) {
+    const parts = Object.entries(plan.bySegment).map(([seg, n]) => `${n} ${seg}`);
+    lines.push(`Planned scale: ${plan.total} product(s) — ${parts.join(", ")}`);
+  }
+  for (const item of plan.items.slice(0, 50)) {
+    lines.push(`• ${item.title} — $${item.price} (${item.typeLabel}, ${item.providerTitle}, ${item.variantCount} variants, print areas: ${item.positions.join(", ")})`);
+  }
+  if (plan.items.length > 50) lines.push(`… and ${plan.items.length - 50} more`);
+  for (const s of plan.skipped || []) {
+    lines.push(`✕ ${s.design} — ${s.typeLabel}: ${s.reason}`);
+  }
+  planEl.textContent = lines.join("\n");
+}
+
+// --- Redesign existing products (new artwork on current products) ---------
+// Designs come from the same file input as Mass Products (uploaded to
+// Vercel Blob first). Each loaded product gets a design dropdown; the
+// mapping is sent to /api/mass-products step redesign-plan / redesign-drafts.
+let massDesigns = [];
+let massDesignFilesKey = '';
+
+async function ensureMassDesigns() {
+  const files = document.getElementById("mass-design-files")?.files || [];
+  // Upload only when the file selection changed — re-uploading on every
+  // click would mint new Blob URLs and orphan the design dropdowns.
+  const key = [...files].map((f) => `${f.name}:${f.size}`).join('|');
+  if (files.length && key !== massDesignFilesKey) {
+    massDesigns = await uploadMassDesignFiles(files);
+    massDesignFilesKey = key;
+  }
+  return massDesigns;
+}
+
+function designOptionsHtml(selectedUrl) {
+  return massDesigns.map((d) =>
+    `<option value="${d.url}"${d.url === selectedUrl ? " selected" : ""}>${d.fileName}</option>`
+  ).join("");
+}
+
+function renderRedesignList(listEl, plan) {
+  const rows = [];
+  for (const r of plan.redesigns || []) {
+    rows.push(`<div style="margin: 6px 0;">${r.title} → <strong>${r.newTitle}</strong> (${r.action}, $${r.price})<br>` +
+      `<select class="mass-redesign-design" data-product-id="${r.productId}">${designOptionsHtml(r.designUrl)}</select> ` +
+      `<span class="panel-note">${r.note}</span></div>`);
+  }
+  for (const n of plan.needsDesignPick || []) {
+    rows.push(`<div style="margin: 6px 0;">${n.title} — <em>no design matched</em><br>` +
+      `<select class="mass-redesign-design" data-product-id="${n.productId}"><option value="">— pick a design —</option>${designOptionsHtml("")}</select></div>`);
+  }
+  for (const s of plan.skipped || []) {
+    rows.push(`<div style="margin: 6px 0;">✕ ${s.title || s.productId}: ${s.reason}</div>`);
+  }
+  listEl.innerHTML = rows.join("") || "No existing products found.";
+}
+
+function collectRedesignMapping() {
+  const mapping = [];
+  for (const sel of document.querySelectorAll(".mass-redesign-design")) {
+    if (!sel.value) continue;
+    const design = massDesigns.find((d) => d.url === sel.value);
+    mapping.push({ productId: sel.dataset.productId, designUrl: sel.value, fileName: design ? design.fileName : undefined });
+  }
+  return mapping;
+}
+
+async function runMassRedesign(step) {
+  const statusEl = document.getElementById("mass-redesign-status");
+  const listEl = document.getElementById("mass-redesign-list");
+  if (!statusEl || !listEl) return;
+  try {
+    const designs = await ensureMassDesigns();
+    if (!designs.length) { statusEl.textContent = "Choose design files first (the new artwork) in the Mass Products box above."; return; }
+    const mapping = step === "load" ? undefined : collectRedesignMapping();
+    if (step !== "load" && !mapping.length) { statusEl.textContent = "Pick a design for at least one product first."; return; }
+    if (step === "create" && !confirm(`Create redesign drafts for ${mapping.length} product(s)? Nothing is pushed to Printify yet.`)) return;
+    statusEl.textContent = step === "load" ? "Loading your Printify products..." : step === "preview" ? "Planning the redesign (dry run)..." : "Creating redesign drafts...";
+    const body = { step: step === "create" ? "redesign-drafts" : "redesign-plan", designs, mapping };
+    if (step === "create") body.confirm = true;
+    const res = await fetch("/api/mass-products", {
+      method: "POST",
+      credentials: 'include',
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) { statusEl.textContent = data.error || "Redesign failed."; return; }
+    if (step === "create") {
+      const lines = [];
+      for (const c of data.created || []) lines.push(`✅ Redesign draft: ${c.title} — $${c.price}`);
+      for (const s of data.skipped || []) lines.push(`✕ ${s.title || s.productId}: ${s.reason}`);
+      for (const n of data.needsDesignPick || []) lines.push(`• ${n.title}: ${n.reason}`);
+      listEl.textContent = lines.join("\n");
+      statusEl.textContent = data.summary || "Redesign drafts created.";
+      await loadProducts();
+      return;
+    }
+    renderRedesignList(listEl, data);
+    statusEl.textContent = data.summary || "Redesign planned.";
+  } catch (error) {
+    console.error(error);
+    statusEl.textContent = `Redesign failed: ${error.message}`;
+  }
+}
+
+async function runMassProducts(step) {
+  const statusEl = document.getElementById("mass-status");
+  const planEl = document.getElementById("mass-plan");
+  if (!statusEl) return;
+
+  try {
+    if (step === "sync") {
+      if (!confirm("Push all waiting drafts to Printify (create + publish)?")) return;
+      statusEl.textContent = "Syncing drafts to Printify...";
+      planEl.textContent = "";
+      const res = await fetch("/api/mass-products", {
+        method: "POST",
+        credentials: 'include',
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: "sync", confirm: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) { statusEl.textContent = data.error || "Sync failed."; return; }
+      const lines = [];
+      for (const b of data.batches || []) {
+        lines.push(`Batch ${b.batch}: ${b.synced} synced, ${b.failed} failed`);
+      }
+      for (const s of data.synced || []) {
+        lines.push(`✅ ${s.title} → Printify ${s.printifyId}${s.action ? ` (${s.action})` : ""}${s.published ? " (published)" : " (created, publish failed)"}${s.parity && !s.parity.ok ? ` — PARITY MISMATCH: ${s.parity.mismatches.join("; ")}` : ""}${s.warning ? ` — ${s.warning}` : ""}`);
+      }
+      for (const f of data.failed || []) lines.push(`❌ ${f.title}: ${f.error}`);
+      if (data.publishNote) lines.push(data.publishNote);
+      planEl.textContent = lines.join("\n");
+      statusEl.textContent = data.summary || "Sync finished.";
+      await loadProducts();
+      return;
+    }
+
+    const files = document.getElementById("mass-design-files")?.files || [];
+    const types = [...document.querySelectorAll(".mass-type:checked")].map((c) => c.value);
+    if (!files.length) { statusEl.textContent = "Choose design files first (your AOP art or logos)."; return; }
+    if (!types.length) { statusEl.textContent = "Pick at least one product type."; return; }
+
+    statusEl.textContent = "Uploading designs...";
+    const designs = await uploadMassDesignFiles(files);
+
+    if (step === "plan") {
+      statusEl.textContent = "Planning (dry run — nothing will be created)...";
+      const res = await fetch("/api/mass-products", {
+        method: "POST",
+        credentials: 'include',
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: "plan", designs, types }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) { statusEl.textContent = data.error || "Dry run failed."; return; }
+      renderMassPlan(planEl, data);
+      statusEl.textContent = data.summary || "Dry run finished.";
+      return;
+    }
+
+    // step === "drafts"
+    if (!confirm(`Create ${designs.length} design(s) × ${types.length} product type(s) as drafts in the workshop?`)) return;
+    statusEl.textContent = "Creating drafts in the workshop...";
+    const res = await fetch("/api/mass-products", {
+      method: "POST",
+      credentials: 'include',
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ step: "drafts", designs, types, confirm: true }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) { statusEl.textContent = data.error || "Draft creation failed."; return; }
+    const lines = [];
+    for (const c of data.created || []) lines.push(`✅ Draft: ${c.title} — $${c.price}`);
+    for (const s of data.skipped || []) lines.push(`✕ ${s.design} — ${s.typeLabel}: ${s.reason}`);
+    planEl.textContent = lines.join("\n");
+    statusEl.textContent = data.summary || "Drafts created.";
+    await loadProducts();
+  } catch (error) {
+    console.error(error);
+    statusEl.textContent = `Mass products failed: ${error.message}`;
+  }
+}
+
 function wireUiEvents() {
   document.getElementById("refresh-orders")?.addEventListener("click", loadOrders);
   document.getElementById("refresh-messages")?.addEventListener("click", loadMessages);
@@ -2081,6 +2354,12 @@ function wireUiEvents() {
     await Promise.all([loadGallery(), loadGalleryAdmin()]);
   });
   document.getElementById("prod-save")?.addEventListener("click", saveProduct);
+  document.getElementById("mass-dry-run")?.addEventListener("click", () => runMassProducts("plan"));
+  document.getElementById("mass-create-drafts")?.addEventListener("click", () => runMassProducts("drafts"));
+  document.getElementById("mass-sync")?.addEventListener("click", () => runMassProducts("sync"));
+  document.getElementById("mass-load-existing")?.addEventListener("click", () => runMassRedesign("load"));
+  document.getElementById("mass-redesign-preview")?.addEventListener("click", () => runMassRedesign("preview"));
+  document.getElementById("mass-redesign-create")?.addEventListener("click", () => runMassRedesign("create"));
 
   const modal = document.getElementById("order-modal");
   document.getElementById("order-modal-close")?.addEventListener("click", closeOrderModal);
@@ -2120,7 +2399,14 @@ async function initializeWorkshop() {
   logWorkshopEvent("Creation Studio & Emotional Engine Online.");
 }
 
+let cosmicIntroDismissed = false;
+
 async function hideCosmicIntro() {
+  // Idempotent: the splash may be dismissed by the boot path, the
+  // hard deadline below, or a tap — it must only ever hide once.
+  if (cosmicIntroDismissed) return;
+  cosmicIntroDismissed = true;
+
   const intro = document.getElementById("cosmic-intro");
   if (!intro) return;
 
@@ -2138,6 +2424,14 @@ async function hideCosmicIntro() {
     createCosmicHUD();
   }, 900);
 }
+
+// The launch splash must never trap the user behind it: initializeWorkshop()
+// awaits module loads (orders, messages, gallery) whose fetches have no
+// timeout, so one slow request used to leave the splash up forever.
+// Hard deadline: hide it 6 seconds after boot no matter what, and let a
+// tap on the splash dismiss it immediately.
+setTimeout(() => { hideCosmicIntro(); }, 6000);
+document.getElementById("cosmic-intro")?.addEventListener("click", () => { hideCosmicIntro(); });
 
 initializeWorkshop().then(() => {
   hideCosmicIntro();

@@ -679,3 +679,271 @@ body.memorial-mode .product-card::before {
     bottom: 1rem;
   }
 }
+
+/* ---- Shop fixes (fix/shop-preview-defects) ---- */
+
+/* Product images must fill the card. The loader used to emit
+   .product-image, which no stylesheet sized — huge Printify mockups
+   rendered at natural size and the card's overflow:hidden cropped them
+   to a white corner, so every product looked blank. */
+.product-image,
+.product-image-wrap {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: radial-gradient(circle at center, rgba(15, 23, 42, 0.9), rgba(15, 23, 42, 1));
+  margin-bottom: 0.75rem;
+}
+
+.product-image img,
+.product-image-wrap img {
+  width: 100%;
+  display: block;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  transition: transform var(--transition-med), filter var(--transition-med), opacity var(--transition-med);
+}
+
+.product-card:hover .product-image img,
+.product-card:hover .product-image-wrap img {
+  transform: scale(1.05);
+  filter: saturate(1.2);
+}
+
+/* Card overlay + Quick View button (previously unstyled) */
+.product-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 0.75rem;
+  background: linear-gradient(to top, rgba(3, 7, 18, 0.55), transparent 55%);
+  opacity: 0;
+  transition: opacity var(--transition-med);
+  pointer-events: none;
+}
+
+.product-card:hover .product-overlay,
+.product-card:focus-within .product-overlay {
+  opacity: 1;
+}
+
+.quick-view {
+  pointer-events: auto;
+  padding: 0.45rem 1.1rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.7);
+  background: rgba(15, 23, 42, 0.95);
+  color: var(--text-main);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.quick-view:hover {
+  border-color: var(--accent-blue);
+}
+
+.product-info {
+  display: block;
+}
+
+.product-category {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin: 0.2rem 0;
+}
+
+.product-actions {
+  margin-top: 0.6rem;
+}
+
+.paypal-buy-now-btn {
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.7);
+  background: radial-gradient(circle at top left, rgba(56, 189, 248, 0.25), rgba(15, 23, 42, 0.95));
+  color: var(--text-main);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.paypal-buy-now-btn:hover {
+  border-color: var(--accent-blue);
+}
+
+/* Modal: variant picker + action row (previously unstyled) */
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.modal-variant-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin: 0 0 0.5rem;
+}
+
+.variant-option {
+  display: inline-block;
+  margin: 0 0.4rem 0.4rem 0;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.6);
+  background: rgba(15, 23, 42, 0.9);
+  color: var(--text-main);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.variant-option.selected {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.6);
+  background: rgba(15, 23, 42, 0.98);
+}
+
+/* Loading state while the live catalog fetches */
+.shop-loading {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--text-muted);
+  padding: 3rem 1rem;
+  animation: shop-loading-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes shop-loading-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* Cart drawer */
+.cart-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(3, 7, 18, 0.6);
+  backdrop-filter: blur(4px);
+}
+
+.cart-backdrop.hidden,
+.cart-drawer.hidden {
+  display: none;
+}
+
+.cart-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  width: min(380px, 92vw);
+  display: flex;
+  flex-direction: column;
+  background: rgba(15, 23, 42, 0.98);
+  border-left: 1px solid rgba(148, 163, 184, 0.6);
+  box-shadow: -20px 0 80px rgba(0, 0, 0, 0.6);
+  padding: 1.25rem;
+}
+
+.cart-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.cart-drawer-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.cart-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.6rem;
+  cursor: pointer;
+}
+
+.cart-items {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cart-line {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 12px;
+  padding: 0.6rem;
+}
+
+.cart-line img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.cart-line-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+}
+
+.cart-line-info strong {
+  font-size: 0.9rem;
+}
+
+.cart-line-info span {
+  color: var(--text-muted);
+}
+
+.cart-remove {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.4rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cart-empty {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 2rem 0;
+}
+
+.cart-foot {
+  border-top: 1px solid rgba(148, 163, 184, 0.35);
+  padding-top: 1rem;
+  margin-top: 1rem;
+}
+
+.cart-subtotal-row {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+
+.cart-foot .btn-primary {
+  width: 100%;
+}
+
+.cart-foot .btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

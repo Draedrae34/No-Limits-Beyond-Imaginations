@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Silent Spirits Legacy | Private Workshop</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/css/workshop.css">
 </head>
 <body class="workshop-body">
@@ -40,12 +43,35 @@
         <p>Booting your secure creative studio and loading premium subsystems...</p>
     </div>
 
+    <script>
+        // Splash failsafe: hide the launch screen on a fixed deadline and on
+        // tap, with NO dependency on the workshop bundle. The bundle's own
+        // hide logic needs workshop.js to finish loading, and a slow or
+        // stalled script (e.g. the three.js CDN) used to leave the splash
+        // up forever. This runs during page parsing, so it always fires.
+        (function () {
+            var done = false;
+            function hideIntro() {
+                if (done) return;
+                done = true;
+                var el = document.getElementById('cosmic-intro');
+                if (!el) return;
+                el.classList.add('hidden');
+                setTimeout(function () { el.remove(); }, 900);
+            }
+            setTimeout(hideIntro, 6000);
+            var intro = document.getElementById('cosmic-intro');
+            if (intro) intro.addEventListener('click', hideIntro);
+        })();
+    </script>
+
     <div class="workshop-shell">
         <aside class="workshop-sidebar">
             <div class="workshop-logo">
                 <span class="brand-orbit"></span>
                 <h1>Silent Spirits Workshop</h1>
                 <p class="brand-text">No Limits Beyond Limitations</p>
+                <p class="brand-tag">Legendary Sanctuary</p>
             </div>
             <nav class="workshop-nav">
                 <button class="nav-item tab-btn active" data-tab="overview">Overview</button>
@@ -55,6 +81,8 @@
                 <button class="nav-item tab-btn" data-tab="tribute">Eternal Heart</button>
                 <button class="nav-item tab-btn" data-tab="orders">Orders</button>
                 <button class="nav-item tab-btn" data-tab="products">Catalog</button>
+                <button class="nav-item tab-btn" data-tab="shop-helper">Shop Helper</button>
+                <button class="nav-item tab-btn" data-tab="garment-3d">3D Viewer</button>
                 <button class="nav-item tab-btn" data-tab="messages">Messages</button>
                 <button class="nav-item tab-btn" data-tab="gallery">Gallery</button>
             </nav>
@@ -62,6 +90,14 @@
         </aside>
 
         <main class="workshop-main">
+            <div class="sanctuary-commandbar">
+                <div class="commandbar-title"><span class="cb-glyph">◆</span> SILENT SPIRITS <span class="cb-dim">//</span> PRIVATE WORKSHOP</div>
+                <div class="commandbar-status">
+                    <span class="cb-chip"><i class="cb-dot"></i>SYSTEMS ONLINE</span>
+                    <span class="cb-chip"><i class="cb-dot gold"></i>SANCTUARY v2</span>
+                </div>
+            </div>
+
             <div id="overview" class="panel active">
                 <h2>Welcome, Aundrae.</h2>
                 <p class="panel-note">All legacy subsystems are operating at peak resonance.</p>
@@ -104,14 +140,192 @@
                     </div>
                 </div>
 
+                <div class="agent-shell" style="margin-bottom: 2rem;">
+                    <h3 style="margin-top: 0;">Mass Products — Printify Bulk Create</h3>
+                    <p class="panel-note">Pull blueprints from Printify, put your designs on them, and draft them here in the workshop — then sync the finished drafts to Printify when they look right. The shop reads Printify live, so published products show up on the site automatically.</p>
+                    <div class="agent-input-row">
+                        <input type="file" id="mass-design-files" multiple accept="image/*">
+                    </div>
+                    <div id="mass-types" style="margin: 10px 0; display: flex; flex-direction: column; gap: 8px;">
+                        <div><strong>Adults (unisex):</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-tee" checked> All-Over Print Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-hoodie" checked> All-Over Print Hoodie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-leggings" checked> All-Over Print Leggings</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="tee" checked> Tee (front print)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="hoodie" checked> Hoodie (front print)</label>
+                        </div>
+                        <div><strong>Women's:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="womens-tee"> Women's Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="womens-hoodie"> Women's Hoodie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="womens-aop-tee"> Women's All-Over Print Tee</label>
+                        </div>
+                        <div><strong>Men's:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="mens-tee"> Men's Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="mens-hoodie"> Men's Hoodie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="mens-aop-tee"> Men's All-Over Print Tee</label>
+                        </div>
+                        <div><strong>Youth:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="youth-tee"> Youth Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="youth-hoodie"> Youth Hoodie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="youth-aop-tee"> Youth All-Over Print Tee</label>
+                        </div>
+                        <div><strong>Kids:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="kids-tee"> Kids Tee</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="kids-hoodie"> Kids Hoodie</label>
+                        </div>
+                        <div><strong>Toddlers:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="toddler-tee"> Toddler Tee</label>
+                        </div>
+                        <div><strong>Babies:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="baby-bodysuit"> Baby Bodysuit / Onesie</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="baby-tee"> Baby Tee</label>
+                        </div>
+                        <div><strong>Premature:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="preemie-bodysuit"> Preemie Bodysuit / Onesie (Preemie size only)</label>
+                        </div>
+                        <div><strong>New categories — pants, shorts, underwear, socks, shoes, bras (Dec 2026):</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-joggers"> All-Over Print Joggers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sweatpants"> Sweatpants (front print)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="womens-pajama-pants"> Women's Pajama Pants (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="mens-pajama-pants"> Men's Pajama Pants (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-sports-shorts-mens"> Men's Sports Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-basketball-shorts"> Basketball Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-board-shorts-mens"> Men's Board Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-jogger-shorts-mens"> Men's Jogger Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-casual-shorts-womens"> Women's Casual Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-biker-shorts-womens"> Women's Biker Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-workout-shorts-womens"> Women's Workout Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-yoga-shorts-womens"> Women's Yoga Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-relaxed-shorts-womens"> Women's Relaxed Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-shorts-womens"> Women's Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-beach-shorts-mens"> Men's Beach Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-swim-shorts-mens"> Men's Swim Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-long-shorts"> Athletic Long Shorts (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sweat-shorts"> Fleece Sweat Shorts (front print)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-boxer-briefs-mens"> Men's Boxer Briefs (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-briefs-womens"> Women's Briefs (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-socks"> Sublimation Socks (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-crew-socks"> Sublimation Crew Socks (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="crew-socks"> Cushioned Crew Socks</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="socks"> Crew Socks</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-mens-high"> Men's High Top Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-mens-low"> Men's Low Top Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-mens-classic"> Men's Classic Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-mens-mesh"> Men's Mesh Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-womens-high"> Women's High Top Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-womens-low"> Women's Low Top Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-womens-classic"> Women's Classic Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-womens-mesh"> Women's Mesh Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-mens"> Men's Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-womens"> Women's Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-mens-leather"> Men's Low-Top Leather Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sneakers-womens-leather"> Women's Low-Top Leather Sneakers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sandals-mens"> Men's Slide Sandals</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sandals-womens"> Women's Slide Sandals</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sandals-strap-mens"> Men's Removable-Strap Sandals</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sandals-strap-womens"> Women's Removable-Strap Sandals</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="sandals-strap-youth"> Youth Removable-Strap Sandals</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="flip-flops"> Flip Flops</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="slippers-mens"> Men's Indoor Slippers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="slippers-womens"> Women's Indoor Slippers</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="boots-mens"> Men's Fur and Leather Boots</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="boots-womens"> Women's Fur and Leather Boots</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="eva-shoes"> EVA Foam Rubber Shoes (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="eva-clogs-kids"> Kid's EVA Foam Clogs (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="aop-sports-bra"> Polyester Sports Bra (AOP)</label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;"><input type="checkbox" class="mass-type" value="luxe-bra-womens"> Women's Luxe Bra</label>
+                            <span class="panel-note">Lingerie is not in this list on purpose — Printify carries no lingerie at all, so there is nothing to make it from.</span>
+                        </div>
+                    </div>
+                    <div class="agent-input-row">
+                        <button id="mass-dry-run" class="action-btn">Preview (dry run)</button>
+                        <button id="mass-create-drafts" class="action-btn">Create drafts</button>
+                        <button id="mass-sync" class="action-btn">Sync drafts to Printify</button>
+                    </div>
+                    <div id="mass-status" class="panel-note"></div>
+                    <div id="mass-plan" class="panel-note" style="white-space: pre-wrap;"></div>
+                </div>
+
+                <div class="agent-shell" style="margin-bottom: 2rem;">
+                    <h3 style="margin-top: 0;">Redesign Existing Products — New Artwork on Current Products</h3>
+                    <p class="panel-note">Remake your current Printify products with the new AOP art and logos. Same product type = updated in place; a different product type = recreated and the old one unpublished, so no stale version stays live. Upload the new designs in the Mass Products box above first, then load your products here and pick a design for each one.</p>
+                    <div class="agent-input-row">
+                        <button id="mass-load-existing" class="action-btn">Load my Printify products</button>
+                        <button id="mass-redesign-preview" class="action-btn">Preview redesign</button>
+                        <button id="mass-redesign-create" class="action-btn">Create redesign drafts</button>
+                    </div>
+                    <div id="mass-redesign-status" class="panel-note"></div>
+                    <div id="mass-redesign-list" class="panel-note" style="white-space: pre-wrap;"></div>
+                </div>
+
                 <table id="products-table">
                     <thead>
                         <tr>
-                            <th>ID</th><th>Name</th><th>Price</th><th>Active</th><th>Actions</th>
+                            <th>ID</th><th>Name</th><th>Price</th><th>Status</th><th>Active</th><th>Actions</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
                 </table>
+            </div>
+
+            <div id="shop-helper" class="panel">
+                <h2>Shop + Trend Helper — Lil Mystic</h2>
+                <div id="shop-helper-status" class="panel-note">Loading the trend brief…</div>
+                <p class="panel-note">Read-only. This panel suggests designs, products and prices. It creates, reprices, publishes or syncs nothing — drafts and publishing still go through Mass Products, which asks for confirmation first.</p>
+                <p id="shop-trend-updated" class="panel-note"></p>
+                <h3>What is trending right now</h3>
+                <div id="shop-trend-list"></div>
+                <h3>Price it right — 40% margin calculator</h3>
+                <div class="agent-shell" style="margin-bottom: 1rem;">
+                    <div class="agent-input-row">
+                        <input type="number" id="shop-price-cost" placeholder="Production cost ($)" step="0.01" min="0">
+                        <input type="number" id="shop-price-retail" placeholder="Your retail price ($)" step="0.01" min="0">
+                    </div>
+                    <p id="shop-price-result" class="panel-note"></p>
+                    <div id="shop-pricing-examples"></div>
+                </div>
+                <h3>Your 17 print-ready designs — what goes where</h3>
+                <div class="agent-input-row" style="margin-bottom: 1rem;">
+                    <select id="shop-design-filter" style="background: rgba(2,6,23,0.72); border: 1px solid var(--workshop-border); color: white; padding: 0.5rem; border-radius: 8px;">
+                        <option value="all">All designs</option>
+                        <option value="aop">All-over print only</option>
+                        <option value="front">Front print only</option>
+                    </select>
+                </div>
+                <div id="shop-design-list"></div>
+                <h3>Go-live checklist</h3>
+                <div id="shop-checklist" class="agent-shell"></div>
+            </div>
+
+            <div id="garment-3d" class="panel">
+                <h2>3D Viewer — Lil Mystic's Bench</h2>
+                <div id="garment-3d-status" class="panel-note">Loading the 3D viewer…</div>
+                <p class="panel-note">A 3D preview, not a real sewing run. Pick a garment and one of your 17 print-ready designs, drag to spin it, press Make it to watch it assemble and the stitch line draw around the hem. Nothing here is sent to Printify — use Mass Products when you want it made for real.</p>
+                <div id="garment-3d-canvas" style="width: 100%; max-width: 640px; height: 480px; margin: 0 auto; background: rgba(2,6,23,0.72); border: 1px solid var(--workshop-border); border-radius: 12px; overflow: hidden;"></div>
+                <div class="agent-shell" style="margin-top: 1rem;">
+                    <div class="agent-input-row">
+                        <select id="garment-3d-garment" style="background: rgba(2,6,23,0.72); border: 1px solid var(--workshop-border); color: white; padding: 0.5rem; border-radius: 8px;">
+                            <option value="tee">Tee</option>
+                            <option value="hoodie">Hoodie</option>
+                            <option value="leggings">Leggings</option>
+                        </select>
+                        <select id="garment-3d-design" style="background: rgba(2,6,23,0.72); border: 1px solid var(--workshop-border); color: white; padding: 0.5rem; border-radius: 8px;">
+                            <option value="phoenix-brothers-front-v1" data-type="front">phoenix-brothers-front-v1</option>
+                        </select>
+                    </div>
+                    <div class="agent-input-row">
+                        <label style="display: flex; align-items: center; gap: 8px;">Or upload a design file:
+                            <input type="file" id="garment-3d-upload" accept="image/*">
+                        </label>
+                    </div>
+                    <div class="agent-input-row" style="gap: 1rem; flex-wrap: wrap;">
+                        <button id="garment-3d-make" class="action-btn">Make it</button>
+                        <button id="garment-3d-rotate" class="action-btn secondary">Auto-rotate: on</button>
+                        <button id="garment-3d-front" class="action-btn secondary">Front view</button>
+                        <button id="garment-3d-back" class="action-btn secondary">Back view</button>
+                    </div>
+                    <p class="panel-note">Upload stays in your browser — the file is never sent anywhere. Lil Mystic's hologram lives in the Mystic tab; this bench is where she shows you the garment.</p>
+                </div>
             </div>
 
             <div id="music-studio" class="panel">
@@ -260,6 +474,11 @@
     <!-- 2. The Workshop Brain (OS Logic) -->
     <script src="/js/workshop.js"></script>
     <script src="/js/lil-mystic.js"></script>
+    <script src="/js/lil-mystic-voice.js"></script>
+    <script src="/js/lil-mystic-companion.js"></script>
+    <script src="/js/shop-trend-helper.js"></script>
+    <script src="/js/garment-3d-viewer.js"></script>
+    <script src="/js/music-workspace.js"></script>
 
     <!-- 3. Authentication + AI -->
     <script src="/js/auth.js"></script>

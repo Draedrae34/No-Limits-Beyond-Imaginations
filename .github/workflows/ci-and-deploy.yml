@@ -46,12 +46,14 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
       - name: Run database migrations
-        if: ${{ secrets.DATABASE_URL != '' }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           NODE_ENV: production
         run: |
-          echo "Running migrations against $DATABASE_URL"
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL is not set — skipping migrations."
+            exit 0
+          fi
           node ./scripts/run-migrations.mjs
       - name: Deploy to Vercel
         uses: amondnet/vercel-action@v20

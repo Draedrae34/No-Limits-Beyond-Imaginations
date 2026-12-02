@@ -10,7 +10,10 @@ let images = [];
 // TIMING PROFILE (cinematic)
 const IMAGE_DURATION = 12000; // 12 seconds per image
 const FADE_TIME = 1500;       // fade duration
-const ZOOM_PEAK = 1.08;       // emotional swell
+// Keep the zoom at/below 1.0: with background-size: contain the photo
+// touches the frame edges, so any swell past 1.0 would crop the edges
+// again. The 0.8 → 1.0 zoom-in still gives the cinematic swell.
+const ZOOM_PEAK = 1.0;        // emotional swell (never above 1.0 — no crop)
 
 let currentIndex = 0;
 const slideshow = document.getElementById("slideshow");

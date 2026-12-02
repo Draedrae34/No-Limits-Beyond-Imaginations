@@ -40,19 +40,88 @@ async function loadLocalCatalog() {
   }));
 }
 
-function classifyProduct(title) {
-  const t = title.toLowerCase();
-  if (t.includes('hoodie') || t.includes('sweatpant')) return { type: 'hoodie', basePrice: 4999 };
-  if (t.includes('jogger') || t.includes('sweatpant')) return { type: 'jogger', basePrice: 4499 };
+// Classifies a Printify product from its title and tags. Everything that
+// doesn't match a keyword used to fall through to 'tee' — which is why
+// candles, bikinis and blankets were all labelled "tee" in the shop.
+// NOTE: order matters — 'sweatpant' must hit the jogger branch before the
+// hoodie branch (the old code matched hoodie first, so joggers were hoodies).
+// Exported: the mass-products tool reuses these exact base prices so the
+// shop and the bulk creator never disagree on what a product costs.
+export function classifyProduct(title, tags = []) {
+  const t = `${title || ''} ${(Array.isArray(tags) ? tags : []).join(' ')}`.toLowerCase();
+  if (t.includes('legging') || t.includes('lounge pant') || t.includes('yoga pant')) return { type: 'leggings', basePrice: 3499 };
+  // New categories (Dec 2026). Order matters here too: pajama and shorts
+  // must hit BEFORE the jogger branch — "Men's Jogger Shorts" contains
+  // 'jogger', and "Women's Short Pajama Set" contains 'short'. Prices are
+  // set from Printify's public "from" costs (Dec 1, 2026) at 40%+ margin:
+  // shorts $48.99 (cost $28.71), pajama pants $54.99 (cost $32.81). The
+  // 'short' branch excludes short-sleeve garments so tees and bodysuits
+  // never land here. Confirm the margin against the live provider cost at
+  // plan time — the tool picks the first US provider, not the cheapest.
+  if (t.includes('pajama')) return { type: 'pajama-pants', basePrice: 5499 };
+  if (t.includes('sweat') && t.includes('short')) return { type: 'shorts', basePrice: 3999 };
+  if (t.includes('short') && !t.includes('sleeve') && !t.includes('tee') && !t.includes('bodysuit') && !t.includes('onesie')) return { type: 'shorts', basePrice: 4899 };
+  if (t.includes('jogger') || t.includes('sweatpant') || t.includes('track pant')) return { type: 'jogger', basePrice: 4499 };
+  // New-category prices sit BEFORE the age branches: a youth garment
+  // in a new category (e.g. Youth Removable-Strap Sandals) must price as
+  // footwear, not as a youth tee.
+  // Socks: cushioned/crew socks cost more ($11.37) than plain sublimation
+  // socks ($7.39) — $18.99 and $12.99 both clear 40% margin on those costs.
+  if (t.includes('sock')) {
+    if (t.includes('cushioned') || t.includes('crew')) return { type: 'socks', basePrice: 1899 };
+    return { type: 'socks', basePrice: 1299 };
+  }
+  // Underwear: only two blueprints exist (Men's Boxer Briefs, Women's
+  // Briefs, both AOP). $27.99 assumes ~$16.50 cost — confirm at plan time.
+  if (t.includes('boxer') || t.includes('brief')) return { type: 'underwear', basePrice: 2799 };
+  // Bras: 'bra' as a word only — 'bracelet' and 'brain' contain 'bra' as a
+  // substring and must never match. $32.99 assumes ~$19 cost — confirm.
+  if ((t.includes('sports bra') || /\bbra\b/.test(t)) && !t.includes('bracelet') && !t.includes('brain')) return { type: 'sports-bra', basePrice: 3299 };
+  // Footwear, priced per style from Printify's public "from" costs
+  // (Dec 1, 2026), each at 40%+ margin. The old flat $29.99 would have
+  // LOST money on sneakers (classic sneakers cost $42.69).
+  if (t.includes('classic') && t.includes('sneaker')) return { type: 'footwear', basePrice: 7199 };
+  if (t.includes('mesh') && t.includes('sneaker')) return { type: 'footwear', basePrice: 6299 };
+  if (t.includes('boot')) return { type: 'footwear', basePrice: 6299 };
+  if (t.includes('high') && t.includes('sneaker')) return { type: 'footwear', basePrice: 5499 };
+  if (t.includes('low') && t.includes('leather') && t.includes('sneaker')) return { type: 'footwear', basePrice: 3299 };
+  if (t.includes('low') && t.includes('sneaker')) return { type: 'footwear', basePrice: 5099 };
+  if (t.includes('sneaker')) return { type: 'footwear', basePrice: 7199 };
+  if (t.includes('removable-strap') && t.includes('sandal')) return { type: 'footwear', basePrice: 6199 };
+  if (t.includes('slide')) return { type: 'footwear', basePrice: 4199 };
+  if (t.includes('sandal')) return { type: 'footwear', basePrice: 6199 };
+  if (t.includes('flip') && t.includes('flop')) return { type: 'footwear', basePrice: 2099 };
+  if (t.includes('slipper')) return { type: 'footwear', basePrice: 1699 };
+  if (t.includes('eva')) return { type: 'footwear', basePrice: 2199 };
+  if (t.includes('clog')) return { type: 'footwear', basePrice: 2199 };
+  if (t.includes('shoe')) return { type: 'footwear', basePrice: 5499 };
+  // Age segments — a youth/kids/toddler/baby garment is priced as its own
+  // segment, not as an adult tee/hoodie. (Same table the bulk tool uses.)
+  if (t.includes('bodysuit') || t.includes('onesie')) return { type: 'bodysuit', basePrice: 1999 };
+  if ((t.includes('youth') || t.includes('kids') || t.includes('toddler') || t.includes('infant') || t.includes('baby')) && (t.includes('hoodie') || t.includes('sweatshirt'))) {
+    if (t.includes('youth')) return { type: 'youth-hoodie', basePrice: 3999 };
+    if (t.includes('kids')) return { type: 'kids-hoodie', basePrice: 3999 };
+    if (t.includes('toddler')) return { type: 'toddler-hoodie', basePrice: 3499 };
+    return { type: 'baby-hoodie', basePrice: 3499 };
+  }
+  if (t.includes('youth')) return { type: 'youth-tee', basePrice: 2999 };
+  if (t.includes('kids')) return { type: 'kids-tee', basePrice: 2499 };
+  if (t.includes('toddler')) return { type: 'toddler-tee', basePrice: 2499 };
+  if (t.includes('infant') || t.includes('baby')) return { type: 'baby-tee', basePrice: 2499 };
+  if (t.includes('hoodie') || t.includes('sweatshirt')) return { type: 'hoodie', basePrice: 4999 };
   if (t.includes('jacket') || t.includes('windbreaker')) return { type: 'jacket', basePrice: 5499 };
+  if (t.includes('swimsuit') || t.includes('swimwear') || t.includes('bikini')) return { type: 'swimwear', basePrice: 3999 };
+  if (t.includes('jersey')) return { type: 'jersey', basePrice: 3999 };
+  if (t.includes('candle')) return { type: 'candle', basePrice: 1999 };
+  if (t.includes('blanket') || t.includes('throw')) return { type: 'blanket', basePrice: 3499 };
   if (t.includes('tank')) return { type: 'tank', basePrice: 2999 };
   if (t.includes('crop')) return { type: 'crop-top', basePrice: 3299 };
   if (t.includes('dress')) return { type: 'dress', basePrice: 4499 };
   if (t.includes('skirt')) return { type: 'skirt', basePrice: 3999 };
   if (t.includes('hat') || t.includes('cap') || t.includes('beanie')) return { type: 'hat', basePrice: 2499 };
   if (t.includes('bag') || t.includes('tote') || t.includes('backpack')) return { type: 'bag', basePrice: 2999 };
-  if (t.includes('mug') || t.includes('cup')) return { type: 'mug', basePrice: 1999 };
-  if (t.includes('poster') || t.includes('print') || t.includes('canvas')) return { type: 'wall-art', basePrice: 2999 };
+  if (t.includes('tumbler') || t.includes('mug') || t.includes('cup')) return { type: 'mug', basePrice: 1999 };
+  if (t.includes('poster') || t.includes('canvas')) return { type: 'wall-art', basePrice: 2999 };
   if (t.includes('sticker')) return { type: 'sticker', basePrice: 499 };
   if (t.includes('phone') || t.includes('case')) return { type: 'phone-case', basePrice: 1999 };
   return { type: 'tee', basePrice: 3499 };
@@ -83,7 +152,7 @@ async function fetchPrintifyCatalog() {
   const logos = loadLogos();
   const fallbackImage = logos[0]?.publicUrl || null;
   return items.map(p => {
-    const { type } = classifyProduct(p.title);
+    const { type, basePrice } = classifyProduct(p.title, p.tags);
     // Prefer an all-over-print / back / large placement image, fall back to first image
     const imgs = (p.images || []);
     const best = imgs.find(img => img.position === 'back') || imgs.find(img => img.position === 'front') || imgs[0];
@@ -91,8 +160,18 @@ async function fetchPrintifyCatalog() {
     // Real variant data: first enabled variant drives PayPal checkout (variant_id) and pricing
     const variants = (p.variants || []).filter(v => v.is_enabled !== false);
     const firstVariant = variants[0] || (p.variants || [])[0] || null;
-    const variantPriceCents = firstVariant?.price || null;
-    const priceCents = variantPriceCents || basePriceCents(p.title);
+    // Price parity: when every enabled variant carries the same price, that
+    // IS the product's price — the bulk tool writes one price (the draft
+    // price) to all variants on sync, so the site must show that price, not
+    // a different base-table price. When variants disagree (legacy products
+    // never synced through the tool), use the first enabled variant's price.
+    const enabledPrices = (p.variants || [])
+      .filter(v => v.is_enabled !== false && typeof v.price === 'number')
+      .map(v => v.price);
+    const uniformPrice = enabledPrices.length && enabledPrices.every((x) => x === enabledPrices[0])
+      ? enabledPrices[0]
+      : null;
+    const priceCents = uniformPrice ?? firstVariant?.price ?? basePrice;
     return {
       id: p.id,
       title: p.title,
@@ -102,6 +181,10 @@ async function fetchPrintifyCatalog() {
       priceCents,
       variant_id: firstVariant?.id || null,
       variantCount: variants.length,
+      // Full variant list: the shop's Quick View builds its size picker
+      // from this. (The list action used to drop it, so the modal never
+      // had any sizes to offer — the picker rendered empty.)
+      variants: variants.map(v => ({ id: v.id, title: v.title, price: v.price, is_enabled: v.is_enabled })),
       image,
       images: imgs.map(i => i.src).filter(Boolean).length ? imgs.map(i => i.src) : (image ? [image] : []),
       tags: [...(p.tags || []), ...(fallbackImage ? ['Galaxy', 'No Limits'] : [])],
@@ -163,12 +246,31 @@ async function getMergedCatalog(cacheMode) {
   }
   const overrides = {};
   dbResult.rows.forEach(row => { overrides[row.printify_id] = { featured: row.featured, localPrice: row.local_price, active: row.local_active }; });
-  const merged = printifyProducts.map(p => {
+  // Dedupe by normalized title — the Printify shop itself contains duplicate
+  // products (e.g. "NLBL No Limits Zodiac Tee" twice, near-duplicate Purple
+  // Nebula tees). Keep the first occurrence so the shop doesn't show twins.
+  const seenTitles = new Set();
+  const deduped = printifyProducts.filter(p => {
+    const key = String(p.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!key || seenTitles.has(key)) return false;
+    seenTitles.add(key);
+    return true;
+  });
+  const merged = deduped.map(p => {
     const o = overrides[p.id] || {};
     return { ...p, featured: !!o.featured, localPrice: o.localPrice || null, displayPrice: o.localPrice || p.price };
   });
   console.log(`🌌 [NLBL Shop] Merged: ${merged.length} products (Printify: ${printifyProducts.length}, DB: ${dbResult.rows.length})`);
   return merged.sort((a, b) => { if (a.featured && !b.featured) return -1; if (!a.featured && b.featured) return 1; return (a.title || '').localeCompare(b.title || ''); });
+}
+
+// Re-fetch the Printify catalog and rewrite the on-disk cache so the shop
+// (and any cached reads) pick up newly created products immediately.
+// Exported: the mass-products tool calls this after a bulk create run.
+export async function refreshCatalogCache() {
+  const products = await fetchPrintifyCatalog();
+  await saveCatalogCache(products);
+  return products;
 }
 
 const actions = {
@@ -195,11 +297,10 @@ const actions = {
     return res.status(200).json({ success: true, products: filtered });
   },
   syncCatalog: async (req, res) => {
-     if (!(await requireAdmin(req, res))) return;
-     const products = await fetchPrintifyCatalog();
-     await saveCatalogCache(products);
-     return res.status(200).json({ success: true, message: 'Catalog synced', count: products.length });
-   },
+    if (!(await verifyAdmin(req))) return res.status(401).json({ error: 'Authentication required' });
+    const products = await refreshCatalogCache();
+    return res.status(200).json({ success: true, message: 'Catalog synced', count: products.length });
+  },
   sync: async (req, res) => { return actions.syncCatalog(req, res); },
   detail: async (req, res, cacheMode) => {
     const { id } = req.query;
@@ -265,14 +366,14 @@ const actions = {
         case 'list': {
           if (!process.env.PRINTIFY_API_KEY || !process.env.PRINTIFY_SHOP_ID) return res.status(400).json({ error: 'Missing PRINTIFY_API_KEY or PRINTIFY_SHOP_ID' });
           const products = await fetchAllShopProducts();
-          const items = products.map(p => ({ id: p.id, title: p.title, description: p.description, tags: p.tags, images: (p.images || []).map(img => img.src), variants: (p.variants || []).length, ...classifyProduct(p.title) }));
+          const items = products.map(p => ({ id: p.id, title: p.title, description: p.description, tags: p.tags, images: (p.images || []).map(img => img.src), variants: (p.variants || []).length, ...classifyProduct(p.title, p.tags) }));
           return res.status(200).json({ count: items.length, products: items, timestamp: new Date().toISOString() });
         }
         case 'catalog': {
           if (!process.env.PRINTIFY_API_KEY || !process.env.PRINTIFY_SHOP_ID) return res.status(400).json({ error: 'Missing PRINTIFY_API_KEY or PRINTIFY_SHOP_ID' });
           const products = await fetchAllShopProducts();
           const catalog = products.map(p => {
-            const { type, basePrice } = classifyProduct(p.title);
+            const { type, basePrice } = classifyProduct(p.title, p.tags);
             const images = (p.images || []).map(img => img.src);
             return { id: p.id, title: p.title, description: p.description || '', category: type, price: (basePrice / 100).toFixed(2), priceCents: basePrice, image: images[0] || null, images, tags: p.tags || [], inStock: true };
           });
@@ -281,12 +382,12 @@ const actions = {
         case 'sync': {
           const dryRun = (req.query && req.query.dryRun === 'true') || (body && body.dryRun === true);
           const items = await fetchAllShopProducts();
-          const results = items.map(p => { const { type, basePrice } = classifyProduct(p.title); return { id: p.id, title: p.title, category: type, price: (basePrice / 100).toFixed(2), images: (p.images || []).length, status: dryRun ? 'would_sync' : 'synced' }; });
+          const results = items.map(p => { const { type, basePrice } = classifyProduct(p.title, p.tags); return { id: p.id, title: p.title, category: type, price: (basePrice / 100).toFixed(2), images: (p.images || []).length, status: dryRun ? 'would_sync' : 'synced' }; });
           return res.status(200).json({ mode: dryRun ? 'dry_run' : 'live', total: results.length, results, message: dryRun ? `Dry run: ${results.length} products would sync.` : `${results.length} products synced.`, timestamp: new Date().toISOString() });
         }
         case 'import': {
           const items = await fetchAllShopProducts();
-          return res.status(200).json({ imported: items.length, products: items.map(p => ({ id: p.id, title: p.title, ...classifyProduct(p.title) })), message: `${items.length} products imported.`, timestamp: new Date().toISOString() });
+          return res.status(200).json({ imported: items.length, products: items.map(p => ({ id: p.id, title: p.title, ...classifyProduct(p.title, p.tags) })), message: `${items.length} products imported.`, timestamp: new Date().toISOString() });
         }
 case 'adminList': {
           const page = parseInt(req.query.page) || 1;
@@ -300,6 +401,10 @@ case 'adminList': {
           const data = await response.json();
           const products = (data.data || []).map(p => ({
             id: p.id, title: p.title, description: p.description || "", tags: p.tags || [],
+            // Real category (leggings/swimwear/candle/...) so the shop filter
+            // and labels work — the loader used to see no category at all and
+            // lumped everything under "General".
+            category: classifyProduct(p.title, p.tags).type,
             images: (p.images || []).map(img => ({ src: img.src, is_default: img.is_default })),
             variants: (p.variants || []).map(v => ({ id: v.id, title: v.title, price: v.price, is_enabled: v.is_enabled })),
             created_at: p.created_at, visible: p.visible, is_locked: p.is_locked

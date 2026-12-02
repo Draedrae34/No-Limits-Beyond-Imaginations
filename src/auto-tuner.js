@@ -1,7 +1,16 @@
+// src/auto-tuner.js — Adaptive engine + AI optimizer + predictive alerts.
+//
+// MOVED from api/auto-tuner.js during the Vercel Hobby 12-function
+// consolidation (Nov 2026): the engine functions live here as a plain
+// module so both the admin router (api/admin.js) and the agent intents can
+// import them. This file is NOT a serverless function. The HTTP dispatch
+// (analyze/status/optimize/predict/...) lives in api/admin.js route
+// 'autotuner' and is verifyAdmin-gated there, exactly as before.
 // api/auto-tuner.js - Unified: adaptive engine + AI optimizer + predictive alerts + API endpoint
-import pool from '../src/utils/db.js';
-import { ensureProductsSchema } from '../src/utils/products.js';
+import pool from './utils/db.js';
+import { ensureProductsSchema } from './utils/products.js';
 import { sendDiscordAlert } from '../utils/discord-alerts.js';
+import { verifyAdmin } from './utils/auth.js';
 
 // ========== Adaptive Config & Schedule (original auto-tuner) ==========
 async function getAdaptiveConfig() {
@@ -350,79 +359,4 @@ export async function getOptimizationSuggestions() {
     suggestions.push({ category: 'stability', priority: 'high', message: `Auto-fixes occurring in ${(autoFixRate*100).toFixed(0)}% of routine runs. System instability detected — run deep audit and review error logs.`, action: 'run_deep_audit' });
   }
   return { ok: true, suggestions };
-}
-
-// ========== API Handler ==========
-export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') return res.status(200).end();
-
-  const { action } = req.body || {};
-  const { queryAction } = req.query || {};
-
-  try {
-    // Analyze + optimize (full auto-tuning cycle)
-    if (action === 'analyze' || queryAction === 'analyze') {
-      const result = await analyzeAndOptimize();
-      return res.status(200).json(result);
-    }
-
-    // Status
-    if (action === 'status' || queryAction === 'status') {
-      const status = await getAutoTuningStatus();
-      const aiStatus = await getAIOptimizationStatus();
-      return res.status(200).json({ ...status, aiStatus });
-    }
-
-    // AI batch optimization
-    if (action === 'optimize' || queryAction === 'optimize') {
-      const limit = (req.body?.limit) || (req.query?.limit) || 20;
-      const result = await runBatchOptimization(parseInt(limit));
-      return res.status(200).json(result);
-    }
-
-    // Predictive alerts
-    if (action === 'predict' || queryAction === 'predict') {
-      const result = await generatePredictions();
-      return res.status(200).json(result);
-    }
-
-    // Optimization suggestions
-    if (action === 'suggestions' || queryAction === 'suggestions') {
-      const result = await getOptimizationSuggestions();
-      return res.status(200).json(result);
-    }
-
-    // Get latency history
-    if (action === 'latency-history' || queryAction === 'latency-history') {
-      const hours = (req.body?.hours) || (req.query?.hours) || 24;
-      const result = await getLatencyHistory(parseInt(hours));
-      return res.status(200).json({ history: result });
-    }
-
-    // Apply specific adjustment (admin)
-    if (action === 'apply-batch') {
-      const { batchSize } = req.body;
-      const result = await applyBatchSizeAdjustment(batchSize);
-      return res.status(200).json(result);
-    }
-    if (action === 'apply-schedule') {
-      const { routine, cron, reason } = req.body;
-      const result = await applyScheduleAdjustment(routine, cron, reason);
-      return res.status(200).json(result);
-    }
-    if (action === 'toggle-cache') {
-      const { enabled } = req.body;
-      const result = await applyCacheModeToggle(enabled);
-      return res.status(200).json(result);
-    }
-
-    return res.status(400).json({ error: 'Unknown action. Available: analyze, status, optimize, predict, suggestions, latency-history, apply-batch, apply-schedule, toggle-cache' });
-
-  } catch (err) {
-    console.error('Auto-Tuner API Error:', err);
-    return res.status(500).json({ error: err.message });
-  }
 }

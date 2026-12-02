@@ -18,6 +18,8 @@
   <link rel="stylesheet" href="cosmic-sounds.css" />
   <link rel="stylesheet" href="css/shop.css" />
   <link rel="stylesheet" href="css/animations.css" />
+  <link rel="stylesheet" href="css/site-header.css" />
+  <link rel="icon" href="/favicon.ico" />
 </head>
 <body class="nlbl-body">
   <!-- Cosmic Background -->
@@ -28,6 +30,23 @@
 
   <!-- Page Wrapper -->
   <div class="nlbl-page">
+
+    <!-- Site Header (logo + nav) — the shop previously had no header at all -->
+    <header class="site-header">
+      <a href="index.html" class="header-logo">
+        <img src="Logo/Memorial Logo - Enhanced V2.png" alt="No Limits Beyond Limitations logo" />
+        <span class="header-logo-text">
+          N.L.BL.IT.M.W.I
+          <span>No Limits Beyond Limitations</span>
+        </span>
+      </a>
+      <nav class="main-nav">
+        <a href="index.html" class="nav-link">Home</a>
+        <a href="shop.html" class="nav-link">Shop</a>
+        <a href="remembrance/remembrance.html" class="nav-link">Remembrance</a>
+        <a href="message-wall.html" class="nav-link">Message Wall</a>
+      </nav>
+    </header>
 
     <!-- Hero Section -->
     <header class="shop-hero">
@@ -73,7 +92,7 @@
     <!-- Product Grid -->
     <main class="shop-main">
       <section id="shop-grid" class="shop-grid">
-        <!-- Product cards injected here -->
+        <p class="shop-loading">Loading the vault…</p>
       </section>
     </main>
 
@@ -89,12 +108,18 @@
             <h2 id="modal-title"></h2>
             <p id="modal-description"></p>
             <div class="modal-tags" id="modal-tags"></div>
+            <div class="modal-variants" id="modal-variants"></div>
             <div class="modal-price-row">
               <span class="modal-price" id="modal-price"></span>
             </div>
-            <button class="btn-primary" id="modal-add-to-cart">
-              PayPal Checkout
-            </button>
+            <div class="modal-actions">
+              <button class="btn-ghost" id="modal-add-to-bag" type="button">
+                Add to Cart
+              </button>
+              <button class="btn-primary" id="modal-add-to-cart" type="button">
+                PayPal Checkout
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -109,11 +134,29 @@
       </div>
     </div>
 
-    <!-- Floating Cart Icon (visual only for now) -->
+    <!-- Floating Cart Icon -->
     <button id="floating-cart" class="floating-cart">
       <span class="cart-icon">🛒</span>
       <span id="cart-count" class="cart-count">0</span>
     </button>
+
+    <!-- Cart Drawer -->
+    <div id="cart-backdrop" class="cart-backdrop hidden"></div>
+    <aside id="cart-drawer" class="cart-drawer hidden" aria-label="Shopping cart">
+      <div class="cart-drawer-head">
+        <h2>Your Cart</h2>
+        <button id="cart-close-btn" class="cart-close" type="button" aria-label="Close cart">&times;</button>
+      </div>
+      <div id="cart-items" class="cart-items"></div>
+      <p id="cart-empty" class="cart-empty">Your cart is empty.</p>
+      <div class="cart-foot">
+        <div class="cart-subtotal-row">
+          <span>Subtotal</span>
+          <span id="cart-subtotal">$0.00</span>
+        </div>
+        <button id="cart-checkout-btn" class="btn-primary" type="button">Checkout with PayPal</button>
+      </div>
+    </aside>
 
   </div>
 

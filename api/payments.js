@@ -7,10 +7,29 @@ import { neon } from '@neondatabase/serverless';
 
 const PAYPAL_CLIENT_ID = process.env.PAYPAL_CLIENT_ID;
 const PAYPAL_CLIENT_SECRET = process.env.PAYPAL_CLIENT_SECRET;
-const sql = neon(process.env.DATABASE_URL);
 const PAYPAL_API_BASE = process.env.NODE_ENV === 'production'
   ? 'https://api-m.paypal.com'
   : 'https://api-m.sandbox.paypal.com';
+
+// Lazy: the paypal-client-id action never touches the database, so a missing
+// DATABASE_URL must not crash this whole module at import time — neon()
+// throws ("No database connection string was provided") when given no
+// connection string, which used to take the client-id endpoint down with it.
+let sqlClient = null;
+function getSql() {
+  if (!sqlClient) sqlClient = neon(process.env.DATABASE_URL);
+  return sqlClient;
+}
+
+// Real PayPal REST credentials are ~80 characters. The stored client ID was
+// once a truncated copy ending in "..." (24 chars) — the endpoint returned
+// it with HTTP 200, the shop loaded the PayPal SDK with it, PayPal answered
+// HTTP 400 "Invalid query value for client-id", and the shop just showed
+// "Unable to load PayPal checkout." with no clue why. Reject implausible
+// values here so the failure is loud and actionable instead of silent.
+function isPlausiblePayPalCredential(value) {
+  return typeof value === 'string' && value.length >= 60 && !value.includes('...') && !/\s/.test(value);
+}
 
 async function getPayPalAccessToken() {
   const auth = Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64');
@@ -44,8 +63,25 @@ async function verifyPayPalOrder(orderID) {
 async function createPrintifyOrder(productID, variantID, paypalOrder) {
   const shopId = process.env.PRINTIFY_SHOP_ID;
   const apiKey = process.env.PRINTIFY_API_KEY;
-  const shipping = paypalOrder.purchase_units[0].shipping;
-  const address = shipping.address;
+  if (!shopId || !apiKey) {
+    throw new Error('Printify is not configured (PRINTIFY_SHOP_ID / PRINTIFY_API_KEY) — order cannot be fulfilled');
+  }
+
+  // The old code read purchase_units[0].shipping.address with no null check,
+  // but the PayPal button never asked for a shipping address — so after a
+  // successful capture this threw and the payment was taken with no order
+  // placed. The button now requests the address (GET_FROM_FILE), and this
+  // guard fails loudly instead of charging without fulfilling.
+  const unit = paypalOrder.purchase_units?.[0] || {};
+  const shipping = unit.shipping;
+  const address = shipping?.address;
+  if (!address) {
+    throw new Error('No shipping address on the PayPal order — cannot create the Printify order');
+  }
+  const fullName = shipping.name?.full_name
+    || [paypalOrder.payer?.name?.given_name, paypalOrder.payer?.name?.surname].filter(Boolean).join(' ')
+    || 'Customer';
+  const nameParts = fullName.split(' ');
 
   const orderData = {
     external_id: paypalOrder.id,
@@ -54,9 +90,9 @@ async function createPrintifyOrder(productID, variantID, paypalOrder) {
     shipping_method: 1,
     send_shipping_notification: true,
     address_to: {
-      first_name: shipping.name.full_name.split(' ')[0],
-      last_name: shipping.name.full_name.split(' ').slice(1).join(' ') || 'Customer',
-      email: paypalOrder.payer.email_address,
+      first_name: nameParts[0],
+      last_name: nameParts.slice(1).join(' ') || 'Customer',
+      email: paypalOrder.payer?.email_address || '',
       phone: "",
       country: address.country_code,
       region: address.admin_area_1,
@@ -86,25 +122,41 @@ export default async function handler(req, res) {
 
   try {
     if (action === 'paypal-client-id') {
+      // Previously this returned { clientId: undefined } when the env var was
+      // unset, and the shop just showed "Unable to load PayPal checkout."
+      // with no clue why. Fail loudly so the missing Vercel env var is obvious.
+      if (!PAYPAL_CLIENT_ID) {
+        return res.status(503).json({
+          error: 'PayPal is not configured: PAYPAL_CLIENT_ID is missing in the Vercel environment variables.',
+        });
+      }
+      if (!isPlausiblePayPalCredential(PAYPAL_CLIENT_ID)) {
+        return res.status(503).json({
+          error: 'PayPal is not configured correctly: the stored PAYPAL_CLIENT_ID looks incomplete (truncated). Paste the full Live client ID from developer.paypal.com into the Vercel environment variables and redeploy.',
+        });
+      }
       return res.status(200).json({ clientId: PAYPAL_CLIENT_ID });
     }
 
     if (action === 'paypal-log-order') {
-      // Test/mock bypass: Playwright tests mock PayPal SDK and call this endpoint.
-      // In those tests, orderID looks like: MOCK_PAYPAL_ORDER_ID_123
-      // and they expect we return success without calling PayPal REST.
-      const isPlaywrightMock = typeof orderID === 'string' && orderID.includes('MOCK_');
-      const isMissingPaypalCreds = !PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET;
-
-      if (isPlaywrightMock || isMissingPaypalCreds) {
-        // Return success deterministically; frontend will update UI based on this.
-        return res.status(200).json({ success: true, message: 'Mock order logged successfully' });
+      // No mock bypass: the old code returned { success: true } without
+      // verifying anything whenever PayPal creds were missing (or the order
+      // ID looked like a test mock). That would have marked unpaid orders as
+      // successful. Real verification below; tests must use PayPal sandbox
+      // credentials (see paypal-mock.spec.js — it needs updating).
+      if (!PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {
+        return res.status(503).json({ success: false, error: 'PayPal is not configured: PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET are missing in the Vercel environment variables.' });
       }
-
+      // Same class of bug as the truncated client ID above: a truncated
+      // secret would fail at the PayPal token call with a generic 500.
+      // Fail loudly here instead.
+      if (!isPlausiblePayPalCredential(PAYPAL_CLIENT_ID) || !isPlausiblePayPalCredential(PAYPAL_CLIENT_SECRET)) {
+        return res.status(503).json({ success: false, error: 'PayPal is not configured correctly: the stored PAYPAL_CLIENT_ID or PAYPAL_CLIENT_SECRET looks incomplete (truncated). Paste the full Live credentials from developer.paypal.com into the Vercel environment variables and redeploy.' });
+      }
 
       // 1. Verify order details via PayPal REST API
       const paypalOrder = await verifyPayPalOrder(orderID);
-      const capturedAmount = paypalOrder.purchase_units[0].amount.value;
+      const capturedAmount = paypalOrder.purchase_units?.[0]?.amount?.value;
 
       // Ensure status is COMPLETED and amounts match (to prevent tampering)
       if (paypalOrder.status !== 'COMPLETED' || Number(capturedAmount) !== Number(amount)) {
@@ -112,9 +164,9 @@ export default async function handler(req, res) {
       }
       
       // 2. Log order to Neon Database
-      await sql`
+      await getSql()`
         INSERT INTO orders (paypal_order_id, product_id, variant_id, amount, status, payer_email)
-        VALUES (${orderID}, ${productID}, ${variantID}, ${amount}, ${paypalOrder.status}, ${paypalOrder.payer.email_address})
+        VALUES (${orderID}, ${productID}, ${variantID}, ${amount}, ${paypalOrder.status}, ${paypalOrder.payer?.email_address || ''})
       `;
 
       // 3. Automate fulfillment with Printify

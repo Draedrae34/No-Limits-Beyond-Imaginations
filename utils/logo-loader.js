@@ -2,6 +2,12 @@ import fs from 'fs';
 import path from 'path';
 
 const LOGO_MANIFEST_PATH = path.join(process.cwd(), 'public', 'logo-manifest.json');
+// Logos are served by Vercel from public/Logo_N_Galaxy_Fill_Space/ at the
+// site root. The manifest stores URLs as /public/Logo_N_Galaxy_Fill_Space/...
+// which 404s, so normalize to absolute site URLs (the store-fix branch's
+// URL fix, applied to main's manifest-based loader). PUBLIC_SITE_URL
+// overrides the base when set.
+const SITE_URL = (process.env.PUBLIC_SITE_URL || 'https://no-limits-beyond-limitations.vercel.app').replace(/\/$/, '');
 
 function loadManifest() {
   try {
@@ -15,8 +21,19 @@ function loadManifest() {
   }
 }
 
+// The manifest stores publicUrl as /public/Logo_N_Galaxy_Fill_Space/<file>.
+// Vercel serves public/ at the site root, so the working path drops the
+// /public prefix; make it absolute so Printify can fetch it.
+function toSiteUrl(publicUrl) {
+  const pathPart = String(publicUrl || '').replace(/^\/public(?=\/)/, '');
+  return `${SITE_URL}${pathPart.startsWith('/') ? pathPart : `/${pathPart}`}`;
+}
+
 export function loadLogos() {
-  const logos = loadManifest();
+  const logos = loadManifest().map(logo => ({
+    ...logo,
+    publicUrl: toSiteUrl(logo.publicUrl),
+  }));
   const baseUrl = process.env.BLOB_BASE_URL?.trim();
   if (!baseUrl) return logos;
 

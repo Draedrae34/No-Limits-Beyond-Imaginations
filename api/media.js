@@ -1,3 +1,13 @@
+// api/media.js — Media router (Vercel Hobby consolidation).
+//
+// Gallery uploads + generic file uploads, merged from api/gallery.js and
+// api/uploads.js. Both read the raw multipart stream, so this function
+// keeps bodyParser:false (same as api/gallery.js had). Old URLs keep
+// working via vercel.json rewrites: /api/gallery -> /api/media?route=gallery,
+// /api/product-upload -> /api/media?route=gallery&action=productUpload,
+// /api/uploads -> /api/media?route=uploads.
+// Gallery GET stays public; POST/DELETE stay verifyAdmin-gated.
+
 import pool from "../src/utils/db.js";
 import { verifyAdmin } from "../src/utils/auth.js";
 import { getRawBody, uploadMultipartFileToBlob } from "../src/utils/uploads.js";
@@ -7,6 +17,9 @@ export const config = {
     bodyParser: false,
   },
 };
+
+// ================= gallery (was api/gallery.js) =================
+
 
 async function parseBody(req) {
   if (req.body) {
@@ -52,8 +65,7 @@ function mapPartValue(parts, name, fallback = "") {
   const part = parts.find((item) => item.name === name && !item.filename);
   return part ? part.data.toString("utf8").trim() : fallback;
 }
-
-export default async function handler(req, res) {
+async function galleryHandler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
@@ -127,4 +139,53 @@ export default async function handler(req, res) {
     console.error("Gallery API Error:", err);
     return res.status(500).json({ success: false, error: err.message });
   }
+}
+
+// ================= uploads (was api/uploads.js) =================
+
+function setCors(res, origin) {
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+}
+async function uploadsHandler(req, res) {
+  try {
+    setCors(res, req.headers.origin);
+
+    if (req.method === 'OPTIONS') {
+      return res.status(200).end();
+    }
+
+    if (req.method !== 'POST') {
+      return res.status(405).json({ success: false, error: 'Method not allowed' });
+    }
+
+    const result = await uploadMultipartFileToBlob({ req, folder: 'uploads', fileField: 'file' });
+    // Return the blob metadata so the client can reference the uploaded file
+    return res.status(201).json({ success: true, blob: result.blob, filename: result.filePart?.filename });
+  } catch (err) {
+    console.error('Upload error:', err);
+    return res.status(500).json({ success: false, error: err.message || String(err) });
+  }
+}
+
+// --- Router ---
+const ROUTES = {
+  'gallery': galleryHandler,
+  'uploads': uploadsHandler,
+};
+
+export default async function handler(req, res) {
+  const route = req.query?.route;
+  const fn = ROUTES[route];
+  if (!fn) {
+    return res.status(404).json({ error: `Unknown media route '${route || ''}'. Available: gallery, uploads` });
+  }
+  return fn(req, res);
 }
