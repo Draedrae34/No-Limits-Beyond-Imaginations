@@ -735,13 +735,21 @@ export async function createDrafts({ designs, types, deps = {} }) {
 }
 
 // --- Redesign: remake existing Printify products with new artwork ---------
-// Lists what Printify currently has. (Limit 100 — the shop is far below
-// that; a shop over 100 products would need paging here.)
+// Lists what Printify currently has. Printify's page size tops out at 50,
+// so page through (limit 50) until a short page — the shop is over 100
+// products, and a single call would miss most of them.
 export async function listExistingProducts({ deps = {} }) {
   const printifyFn = deps.printifyFn || printify;
-  const res = await printifyFn('list', { limit: 100 });
-  const items = asArray(res?.data ?? res);
-  return items.map((p) => ({
+  const all = [];
+  let page = 1;
+  for (;;) {
+    const res = await printifyFn('list', { limit: 50, page });
+    const items = asArray(res?.data ?? res);
+    all.push(...items);
+    if (items.length < 50) break;
+    page += 1;
+  }
+  return all.map((p) => ({
     id: String(p.id),
     title: p.title,
     description: p.description || '',
