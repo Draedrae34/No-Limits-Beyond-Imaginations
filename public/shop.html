@@ -147,6 +147,16 @@
       <span class="cart-icon">🛒</span>
       <span id="cart-count" class="cart-count">0</span>
     </button>
+    <script>
+      // Show the saved cart count immediately, before the shop loader runs,
+      // so the badge never flickers to 0 while products are still loading.
+      try {
+        var savedCart = JSON.parse(localStorage.getItem("nlbl-cart") || "[]");
+        if (Array.isArray(savedCart) && savedCart.length) {
+          document.getElementById("cart-count").textContent = String(savedCart.length);
+        }
+      } catch (e) { /* start at 0 if the saved cart is unreadable */ }
+    </script>
 
     <!-- Cart Drawer -->
     <div id="cart-backdrop" class="cart-backdrop hidden"></div>
