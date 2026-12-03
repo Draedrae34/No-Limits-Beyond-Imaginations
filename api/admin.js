@@ -735,6 +735,15 @@ async function massProductsHandler(req, res) {
 
   try {
     if (req.method === 'GET') {
+      // product-detail also works over GET (read-only, still admin-gated):
+      // /api/mass-products?step=product-detail&productIds=id1,id2 — so a
+      // signed-in browser can open it as a plain link, no console needed.
+      const q = req.query || {};
+      if (String(q.step || '').toLowerCase() === 'product-detail') {
+        const ids = String(q.productIds || '').split(',').map((s) => s.trim()).filter(Boolean);
+        const result = await getProductDetails({ productIds: ids });
+        return res.status(200).json({ success: true, ...result });
+      }
       await ensureProductsSchema(pool);
       const counts = await pool.query(
         `SELECT status, COUNT(*)::int AS count FROM products GROUP BY status`
