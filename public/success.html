@@ -190,18 +190,19 @@
 
     <div class="success-container">
         <div class="success-icon">✓</div>
-        <h1 class="success-title">QUANTUM PURCHASE COMPLETE</h1>
+        <h1 class="success-title">Thank you — your order is confirmed</h1>
         <p class="success-message">
-            Your order has been successfully processed through our quantum transaction system.
-            Your NLBL merchandise is now being prepared for delivery.
+            Your item is made just for you — production takes 2-7 business days,
+            then it ships with tracking. You'll get a PayPal receipt by email.
+            Questions? Email <a href="mailto:aundraegiles4@gmail.com" style="color: var(--primary);">aundraegiles4@gmail.com</a>.
         </p>
 
-        <div class="order-details">
+        <div class="order-details" id="order-details">
             <h3>Order Confirmation</h3>
-            <p><strong>Order ID:</strong> <span class="order-id" id="order-id">Loading...</span></p>
+            <p><strong>Product:</strong> <span class="order-id" id="order-product">—</span></p>
+            <p><strong>Order number:</strong> <span class="order-id" id="order-id">—</span></p>
             <p><strong>Status:</strong> Payment Confirmed</p>
-            <p><strong>Processing Time:</strong> 3-5 Business Days</p>
-            <p><strong>Shipping:</strong> Free Quantum Delivery</p>
+            <p><strong>What happens next:</strong> Your item is printed and made just for you (2-7 business days), then it ships with tracking.</p>
         </div>
 
         <div class="action-buttons">
@@ -220,12 +221,30 @@
             }
         });
 
-        // Get order details from URL
+        // Get order details from URL (?order=<paypal order id>&product=<name>)
         document.addEventListener('DOMContentLoaded', () => {
             const urlParams = new URLSearchParams(window.location.search);
-            const orderId = urlParams.get('order_id') || urlParams.get('session_id') || 'ORD-' + Date.now();
+            const orderId = urlParams.get('order') || urlParams.get('order_id') || urlParams.get('session_id');
+            const productName = urlParams.get('product');
 
-            document.getElementById('order-id').textContent = orderId;
+            const orderIdEl = document.getElementById('order-id');
+            const productEl = document.getElementById('order-product');
+            const detailsEl = document.getElementById('order-details');
+
+            if (orderId) {
+                orderIdEl.textContent = orderId;
+            } else {
+                orderIdEl.textContent = 'Your PayPal receipt has your order number.';
+            }
+            if (productName) {
+                productEl.textContent = productName;
+            } else {
+                // No order details in the URL (opened directly) — keep the
+                // thank-you and the what-happens-next text, hide the empty
+                // order-number rows so the page still reads cleanly.
+                productEl.closest('p').style.display = 'none';
+                if (!orderId) orderIdEl.closest('p').style.display = 'none';
+            }
 
             // Add some celebratory effects
             setTimeout(() => {
@@ -233,9 +252,6 @@
                 container.style.animation = 'successGlow 2s ease-in-out infinite alternate';
             }, 1000);
         });
-    </script>
-</body>
-</html>
     </script>
 </body>
 </html>
