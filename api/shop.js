@@ -129,23 +129,115 @@ export function classifyProduct(title, tags = []) {
 
 // Fetch ALL products from the shop, paginating through every page.
 // Printify's products.json endpoint is paginated (default limit 10) — without this we only get page 1.
+// Pages are fetched in parallel after page 1: the old code fetched them
+// one at a time (~8 sequential round-trips, ~20-30s for 353 products),
+// which is why the shop sat on "Loading the vault…" so long.
 async function fetchAllShopProducts() {
-  const all = [];
-  let page = 1;
   const limit = 50; // Printify max is 50
-  while (true) {
-    const data = await printifyFetch(`shops/${process.env.PRINTIFY_SHOP_ID}/products.json?limit=${limit}&page=${page}`);
-    const items = data.data || data || [];
-    all.push(...items);
-    // Printify's `total` field is stale (it under-counts the shop), so never
-    // trust it to stop paging — keep going until a page comes back short or
-    // empty, otherwise products past the stale count never show in the shop.
-    if (!items.length || items.length < limit) break;
-    page++;
-    if (page > 50) break; // safety cap
+  const first = await printifyFetch(`shops/${process.env.PRINTIFY_SHOP_ID}/products.json?limit=${limit}&page=1`);
+  const firstItems = first.data || first || [];
+  const all = [...firstItems];
+  if (!firstItems.length || firstItems.length < limit) {
+    console.log(`🌌 [NLBL Shop] Fetched ${all.length} products from Printify (1 page)`);
+    return all;
   }
-  console.log(`🌌 [NLBL Shop] Fetched ${all.length} products from Printify (${page} page(s))`);
+  // Page 1 was full, so more pages exist. Fire the next several in
+  // parallel (353 products ≈ 8 pages; cap the batch well above that)
+  // and stop at the first short/empty page. Printify's `total` field is
+  // stale (it under-counts the shop), so never trust it to stop paging.
+  // A page that errors is retried once — a transient failure on an early
+  // page must not silently drop every page after it.
+  const pages = [];
+  for (let page = 2; page <= 12; page++) pages.push(page);
+  const results = await Promise.all(
+    pages.map(async (page) => {
+      try {
+        const data = await printifyFetch(`shops/${process.env.PRINTIFY_SHOP_ID}/products.json?limit=${limit}&page=${page}`);
+        return { page, items: data.data || data || [], error: false };
+      } catch (err) {
+        console.warn(`Printify page ${page} failed, retrying once:`, err.message);
+        try {
+          const data = await printifyFetch(`shops/${process.env.PRINTIFY_SHOP_ID}/products.json?limit=${limit}&page=${page}`);
+          return { page, items: data.data || data || [], error: false };
+        } catch (retryErr) {
+          console.warn(`Printify page ${page} failed twice, stopping there:`, retryErr.message);
+          return { page, items: [], error: true };
+        }
+      }
+    })
+  );
+  results.sort((a, b) => a.page - b.page);
+  let pageCount = 1;
+  for (const { page, items, error } of results) {
+    if (error) break; // a twice-failed page: stop, keep what we have
+    if (!items.length) break;
+    all.push(...items);
+    pageCount = page;
+    if (items.length < limit) break;
+  }
+  console.log(`🌌 [NLBL Shop] Fetched ${all.length} products from Printify (${pageCount} page(s))`);
   return all;
+}
+
+// Maps one Printify product to the shop's catalog shape. Shared by the
+// full-catalog fetch and the single-page fetch (the shop loads page by
+// page so it renders incrementally instead of waiting for all 353).
+function mapPrintifyProduct(p, fallbackImage) {
+  const { type, basePrice } = classifyProduct(p.title, p.tags);
+  // Display image: it must show where the design actually is, never a
+  // blank side. Printify's list includes print_areas, so find which
+  // positions carry artwork, then prefer a mockup of one of those
+  // positions (front first, then back). The old code always preferred the
+  // back mockup, so front-print products showed a blank back.
+  const imgs = (p.images || []);
+  const designed = new Set();
+  for (const area of (p.print_areas || [])) {
+    for (const ph of (area.placeholders || [])) {
+      if (ph.images && ph.images.length) designed.add(ph.position);
+    }
+  }
+  const byPos = (pos) => imgs.find(img => img.position === pos);
+  const best =
+    (designed.has('front') ? byPos('front') : null) ||
+    (designed.has('back') ? byPos('back') : null) ||
+    [...designed].map(byPos).find(Boolean) ||
+    byPos('all') ||
+    imgs.find(img => img.is_default) ||
+    imgs[0];
+  const image = (best?.src) || imgs[0]?.src || fallbackImage;
+  // Real variant data: first enabled variant drives PayPal checkout (variant_id) and pricing
+  const variants = (p.variants || []).filter(v => v.is_enabled !== false);
+  const firstVariant = variants[0] || (p.variants || [])[0] || null;
+  // Price parity: when every enabled variant carries the same price, that
+  // IS the product's price — the bulk tool writes one price (the draft
+  // price) to all variants on sync, so the site must show that price, not
+  // a different base-table price. When variants disagree (legacy products
+  // never synced through the tool), use the first enabled variant's price.
+  const enabledPrices = (p.variants || [])
+    .filter(v => v.is_enabled !== false && typeof v.price === 'number')
+    .map(v => v.price);
+  const uniformPrice = enabledPrices.length && enabledPrices.every((x) => x === enabledPrices[0])
+    ? enabledPrices[0]
+    : null;
+  const priceCents = uniformPrice ?? firstVariant?.price ?? basePrice;
+  return {
+    id: p.id,
+    title: p.title,
+    description: p.description || '',
+    category: type,
+    price: (priceCents / 100).toFixed(2),
+    priceCents,
+    variant_id: firstVariant?.id || null,
+    variantCount: variants.length,
+    // Full variant list: the shop's Quick View builds its size picker
+    // from this. (The list action used to drop it, so the modal never
+    // had any sizes to offer — the picker rendered empty.)
+    variants: variants.map(v => ({ id: v.id, title: v.title, price: v.price, is_enabled: v.is_enabled })),
+    image,
+    images: imgs.map(i => i.src).filter(Boolean).length ? imgs.map(i => i.src) : (image ? [image] : []),
+    tags: [...(p.tags || []), ...(fallbackImage ? ['Galaxy', 'No Limits'] : [])],
+    inStock: true,
+  };
 }
 
 async function fetchPrintifyCatalog() {
@@ -153,63 +245,19 @@ async function fetchPrintifyCatalog() {
   const items = await fetchAllShopProducts();
   const logos = loadLogos();
   const fallbackImage = logos[0]?.publicUrl || null;
-  return items.map(p => {
-    const { type, basePrice } = classifyProduct(p.title, p.tags);
-    // Display image: it must show where the design actually is, never a
-    // blank side. Printify's list includes print_areas, so find which
-    // positions carry artwork, then prefer a mockup of one of those
-    // positions (front first, then back). The old code always preferred the
-    // back mockup, so front-print products showed a blank back.
-    const imgs = (p.images || []);
-    const designed = new Set();
-    for (const area of (p.print_areas || [])) {
-      for (const ph of (area.placeholders || [])) {
-        if (ph.images && ph.images.length) designed.add(ph.position);
-      }
-    }
-    const byPos = (pos) => imgs.find(img => img.position === pos);
-    const best =
-      (designed.has('front') ? byPos('front') : null) ||
-      (designed.has('back') ? byPos('back') : null) ||
-      [...designed].map(byPos).find(Boolean) ||
-      byPos('all') ||
-      imgs.find(img => img.is_default) ||
-      imgs[0];
-    const image = (best?.src) || imgs[0]?.src || fallbackImage;
-    // Real variant data: first enabled variant drives PayPal checkout (variant_id) and pricing
-    const variants = (p.variants || []).filter(v => v.is_enabled !== false);
-    const firstVariant = variants[0] || (p.variants || [])[0] || null;
-    // Price parity: when every enabled variant carries the same price, that
-    // IS the product's price — the bulk tool writes one price (the draft
-    // price) to all variants on sync, so the site must show that price, not
-    // a different base-table price. When variants disagree (legacy products
-    // never synced through the tool), use the first enabled variant's price.
-    const enabledPrices = (p.variants || [])
-      .filter(v => v.is_enabled !== false && typeof v.price === 'number')
-      .map(v => v.price);
-    const uniformPrice = enabledPrices.length && enabledPrices.every((x) => x === enabledPrices[0])
-      ? enabledPrices[0]
-      : null;
-    const priceCents = uniformPrice ?? firstVariant?.price ?? basePrice;
-    return {
-      id: p.id,
-      title: p.title,
-      description: p.description || '',
-      category: type,
-      price: (priceCents / 100).toFixed(2),
-      priceCents,
-      variant_id: firstVariant?.id || null,
-      variantCount: variants.length,
-      // Full variant list: the shop's Quick View builds its size picker
-      // from this. (The list action used to drop it, so the modal never
-      // had any sizes to offer — the picker rendered empty.)
-      variants: variants.map(v => ({ id: v.id, title: v.title, price: v.price, is_enabled: v.is_enabled })),
-      image,
-      images: imgs.map(i => i.src).filter(Boolean).length ? imgs.map(i => i.src) : (image ? [image] : []),
-      tags: [...(p.tags || []), ...(fallbackImage ? ['Galaxy', 'No Limits'] : [])],
-      inStock: true,
-    };
-  });
+  return items.map(p => mapPrintifyProduct(p, fallbackImage));
+}
+
+// Fetches ONE Printify page (for the shop's incremental load). One page is
+// a single Printify call (~a few seconds), so the shop can render the
+// first 50 products long before the whole 353-product catalog arrives.
+async function fetchShopProductsPage(page, limit = 50) {
+  if (!process.env.PRINTIFY_API_KEY || !process.env.PRINTIFY_SHOP_ID) throw new Error('Missing PRINTIFY_API_KEY or PRINTIFY_SHOP_ID');
+  const data = await printifyFetch(`shops/${process.env.PRINTIFY_SHOP_ID}/products.json?limit=${limit}&page=${page}`);
+  const items = data.data || data || [];
+  const logos = loadLogos();
+  const fallbackImage = logos[0]?.publicUrl || null;
+  return items.map(p => mapPrintifyProduct(p, fallbackImage));
 }
 
 // Fallback base price (cents) when a product has no variant pricing
@@ -295,6 +343,34 @@ export async function refreshCatalogCache() {
 const actions = {
   // Public actions
   list: async (req, res, cacheMode) => {
+    // Paged path (?page=N): fetch just this Printify page so the shop can
+    // render incrementally — the first 50 products arrive in ~a few
+    // seconds instead of waiting for the whole 353-product catalog.
+    // hasMore tells the client whether another page exists (a full page
+    // means there may be more; a short page means this is the last one).
+    // The client dedupes by title across pages (same rule as the full
+    // catalog below) and applies the category/search filter per page.
+    const page = parseInt(req.query.page, 10);
+    if (Number.isFinite(page) && page >= 1) {
+      const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 50);
+      let products = await fetchShopProductsPage(page, limit);
+      // Apply the same DB overrides (featured / local price / active) the
+      // full catalog gets — one fast query.
+      try {
+        await ensureProductsSchema(pool);
+        const dbResult = await pool.query(`SELECT printify_id, featured, price AS local_price, active AS local_active FROM products WHERE active = true OR featured = true`);
+        const overrides = {};
+        dbResult.rows.forEach(row => { overrides[row.printify_id] = { featured: row.featured, localPrice: row.local_price, active: row.local_active }; });
+        products = products.map(p => {
+          const o = overrides[p.id] || {};
+          return { ...p, featured: !!o.featured, localPrice: o.localPrice || null, displayPrice: o.localPrice || p.price };
+        });
+      } catch (err) {
+        console.warn('Product overrides unavailable, serving page without DB overrides:', err.message);
+      }
+      const hasMore = products.length >= limit;
+      return res.status(200).json({ success: true, products, page, hasMore, cacheMode });
+    }
     const products = await getMergedCatalog(cacheMode);
     return res.status(200).json({ success: true, products, total: products.length, featuredCount: products.filter(p => p.featured).length, cacheMode });
   },

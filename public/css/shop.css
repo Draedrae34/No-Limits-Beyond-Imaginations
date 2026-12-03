@@ -457,7 +457,10 @@ body.nlbl-body {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 50;
+  /* Overlays must sit above the site header (z-index 100) — the header
+     used to cover the top of every overlay, so the cart drawer's ✕ (and
+     the modal/PayPal panel tops) were visible but unclickable. */
+  z-index: 130;
   backdrop-filter: blur(18px);
 }
 
@@ -581,7 +584,8 @@ body.nlbl-body {
 .paypal-panel {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  /* Above the site header (z-index 100) — see .modal-backdrop. */
+  z-index: 140;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -820,11 +824,14 @@ body.memorial-mode .product-card::before {
   50% { opacity: 1; }
 }
 
-/* Cart drawer */
+/* Cart drawer — above the site header (z-index 100). The header used to
+   cover the drawer's top edge, so the ✕ close button was visible but
+   clicks landed on the header and did nothing; only the backdrop closed
+   it. Backdrop 110 / drawer 120 keeps the drawer above the backdrop. */
 .cart-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 55;
+  z-index: 110;
   background: rgba(3, 7, 18, 0.6);
   backdrop-filter: blur(4px);
 }
@@ -839,7 +846,7 @@ body.memorial-mode .product-card::before {
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 60;
+  z-index: 120;
   width: min(380px, 92vw);
   display: flex;
   flex-direction: column;

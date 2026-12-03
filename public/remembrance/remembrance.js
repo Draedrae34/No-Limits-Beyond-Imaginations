@@ -70,8 +70,16 @@ async function startSlideshow() {
     }, IMAGE_DURATION);
 }
 
+// Replay the tribute song in place — restart the audio from the top.
+// (The old handler called location.reload(), which reloaded the whole
+// page and re-showed the "TAP TO ENTER THE SACRED SPACE" gate, forcing
+// the visitor to tap the gate again just to hear the song.)
 replayBtn.addEventListener("click", () => {
-    location.reload();
+    const audio = document.getElementById("tributeAudio");
+    if (audio && audio.src) {
+        audio.currentTime = 0;
+        audio.play().catch(e => console.log("Audio play failed:", e));
+    }
 });
 
 window.addEventListener("load", async () => {
@@ -99,13 +107,8 @@ window.addEventListener("load", async () => {
             if (audio) {
                 audio.src = songData.src;
                 audio.title = songData.title || "";
-                const replayBtn = document.getElementById("replaySong");
-                if (replayBtn) {
-                    replayBtn.onclick = () => {
-                        audio.currentTime = 0;
-                        audio.play().catch(e => console.log("Audio play failed:", e));
-                    };
-                }
+                // The single replay handler (top of file) already restarts
+                // the song in place — no second handler needed here.
             }
         }
     } catch (err) {

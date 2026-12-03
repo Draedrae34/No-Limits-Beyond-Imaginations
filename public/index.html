@@ -2290,7 +2290,7 @@
                             Our designs aren't mass-produced — they're created
                             with soul, printed on demand just for you.
                         </p>
-                        <a href="remembrance/remembrance.html" class="feature-link"
+                        <a href="shop.html" class="feature-link"
                             >Begin Journey →</a
                         >
                     </div>
@@ -2303,7 +2303,7 @@
                             memorial wall so R.J. and T-Mainney can live forever
                             through the stories you share.
                         </p>
-                        <a href="remembrance/remembrance.html" class="feature-link"
+                        <a href="message-wall.html" class="feature-link"
                             >Begin Journey →</a
                         >
                     </div>
@@ -2330,7 +2330,7 @@
                             incredible legacies. You show the world that love
                             never dies.
                         </p>
-                        <a href="remembrance/remembrance.html" class="feature-link"
+                        <a href="shop.html" class="feature-link"
                             >Begin Journey →</a
                         >
                     </div>
@@ -2575,19 +2575,21 @@
             };
 
             const triggerMissionSafety = () => {
-                if (missionTriggered) return;
                 if (missionSafetyTimeout) {
                     clearTimeout(missionSafetyTimeout);
                     missionSafetyTimeout = null;
                 }
-                console.warn("Mission safety timer forcing the journey.");
-                if (!AUTO_LAUNCH_STORY) {
-                    enterSite(false);
-                    return;
-                }
-                startMissionSequence();
-                lockAllDogTags();
-                startMissionCountdown();
+                // If the visitor already launched the story, or the mission
+                // countdown is running (they engaged), let it finish.
+                if (launchTriggered || countdownStarted) return;
+                // Otherwise the intro has stalled with no engagement — the
+                // mission alert showed but nobody tapped it. Dismiss to
+                // the homepage rather than leaving the visitor trapped
+                // behind the intro. (The old code returned early whenever
+                // the mission had triggered, so a shown-but-ignored alert
+                // never dismissed at all.)
+                console.warn("Mission safety timer dismissing the intro.");
+                enterSite(false);
             };
 
             const scheduleMissionSafety = () => {
@@ -2825,11 +2827,17 @@
                         greetingSignature.classList.add("visible");
                     }, 500);
                     setTimeout(() => {
-                        if (AUTO_LAUNCH_STORY) {
-                            startMissionSequence();
-                        } else {
-                            enterSite(false);
-                        }
+                        // Reveal the mission alert so its Purple Rose and
+                        // dog tag buttons are actually clickable. They were
+                        // dead: the alert only becomes clickable when
+                        // startMissionSequence runs, and with AUTO_LAUNCH_STORY
+                        // off that never happened — the intro dismissed
+                        // first, so the buttons could never be activated.
+                        // The visitor can engage (dog tags + rose launch the
+                        // story), skip the intro, or just wait — the safety
+                        // timer dismisses the intro if they do nothing.
+                        startMissionSequence();
+                        scheduleMissionSafety();
                     }, 2200);
                 }, 1000);
             }
@@ -2850,9 +2858,12 @@
             // Hard auto-dismiss safety net: if the intro stalls (for example
             // speech-synthesis voices never load), never leave a visitor
             // trapped behind the overlay. 10s is enough to see the greeting.
+            // But do NOT fire while the mission alert is active — the
+            // visitor is being invited to tap the dog tags / purple rose,
+            // and the 22s mission safety timer handles dismissal then.
             setTimeout(() => {
                 const overlay = document.getElementById("greeting-overlay");
-                if (overlay && overlay.style.display !== "none" && !overlay.classList.contains("fade-out")) {
+                if (overlay && overlay.style.display !== "none" && !overlay.classList.contains("fade-out") && !missionTriggered) {
                     enterSite(false);
                 }
             }, 10000);
