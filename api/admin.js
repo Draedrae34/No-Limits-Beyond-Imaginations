@@ -56,6 +56,7 @@ import {
   createRedesignDrafts,
   verifyDrafts,
   getProductDetails,
+  enableVariant,
 } from '../src/mass-products.js';
 
 // ================= auth — workshop login/logout/reset/status (was api/auth.js) =================
@@ -744,6 +745,37 @@ async function massProductsHandler(req, res) {
         const result = await getProductDetails({ productIds: ids });
         return res.status(200).json({ success: true, ...result });
       }
+      // enable-variant also works over GET so a signed-in browser can run
+      // it as a plain link — but it WRITES (enables one variant on a live
+      // product), so it only runs with an explicit &confirm=true. Without
+      // it, this returns a preview of what would happen.
+      if (String(q.step || '').toLowerCase() === 'enable-variant') {
+        const productId = String(q.productId || '').trim();
+        if (!productId) return res.status(400).json({ error: 'productId is required.' });
+        if (String(q.confirm || '').toLowerCase() === 'true') {
+          const result = await enableVariant({ productId, variantId: q.variantId || undefined });
+          return res.status(200).json({ success: true, ...result });
+        }
+        const detail = await getProductDetails({ productIds: [productId] });
+        const product = detail.products[0];
+        const enabledCount = (product?.variants || []).filter((v) => v.is_enabled).length;
+        const firstDisabled = enabledCount === 0 ? (product?.variants || []).find((v) => !v.is_enabled) : null;
+        return res.status(200).json({
+          success: true,
+          step: 'enable-variant',
+          needsConfirmation: true,
+          productId,
+          title: product?.title || '',
+          enabledCount,
+          variantCount: (product?.variants || []).length,
+          wouldEnable: firstDisabled ? { id: firstDisabled.id, title: firstDisabled.title } : null,
+          messages: [
+            '⚠️ This enables one variant on the live Printify product so a redesign update can go through. It changes nothing else (same title, price, artwork, positions).',
+            enabledCount > 0 ? `Already has ${enabledCount} enabled variant(s) — nothing to change.` : `Would enable variant ${firstDisabled.id} (${firstDisabled.title}).`,
+            'To run it, open the same link with &confirm=true added.',
+          ],
+        });
+      }
       await ensureProductsSchema(pool);
       const counts = await pool.query(
         `SELECT status, COUNT(*)::int AS count FROM products GROUP BY status`
@@ -756,8 +788,8 @@ async function massProductsHandler(req, res) {
         segments: SEGMENTS,
         defaultTypes: DEFAULT_TYPES,
         draftCounts: byStatus,
-        steps: ['plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify', 'product-detail'],
-        note: 'plan = dry-run preview (read-only). drafts = create drafts in the workshop (needs confirm:true). sync = push drafts to Printify + publish (needs confirm:true). redesign-plan = dry-run preview of remaking existing products with new artwork. redesign-drafts = draft the remakes (needs confirm:true). verify = re-check synced products against their drafts (read-only). product-detail = raw Printify record (variants + print areas) for given productIds (read-only).',
+        steps: ['plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify', 'product-detail', 'enable-variant'],
+        note: 'plan = dry-run preview (read-only). drafts = create drafts in the workshop (needs confirm:true). sync = push drafts to Printify + publish (needs confirm:true). redesign-plan = dry-run preview of remaking existing products with new artwork. redesign-drafts = draft the remakes (needs confirm:true). verify = re-check synced products against their drafts (read-only). product-detail = raw Printify record (variants + print areas) for given productIds (read-only). enable-variant = enable one variant on a live product so its redesign update can go through (needs confirm:true; changes nothing else).',
       });
     }
 
@@ -767,8 +799,8 @@ async function massProductsHandler(req, res) {
 
     const body = parseMassBody(req);
     const step = String(body.step || 'plan').toLowerCase();
-    if (!['plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify', 'product-detail'].includes(step)) {
-      return res.status(400).json({ error: `Unknown step '${step}'. Use 'plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify', or 'product-detail'.` });
+    if (!['plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify', 'product-detail', 'enable-variant'].includes(step)) {
+      return res.status(400).json({ error: `Unknown step '${step}'. Use 'plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify', 'product-detail', or 'enable-variant'.` });
     }
 
     // Step 1 — plan: dry run, read-only, no confirmation needed.
@@ -826,6 +858,25 @@ async function massProductsHandler(req, res) {
           ],
         });
       }
+      if (step === 'enable-variant') {
+        const detail = await getProductDetails({ productIds: [String(body.productId || '')] });
+        const product = detail.products[0];
+        const enabledCount = (product?.variants || []).filter((v) => v.is_enabled).length;
+        const firstDisabled = enabledCount === 0 ? (product?.variants || []).find((v) => !v.is_enabled) : null;
+        return res.status(200).json({
+          success: true,
+          step: 'enable-variant',
+          needsConfirmation: true,
+          productId: String(body.productId || ''),
+          title: product?.title || '',
+          wouldEnable: firstDisabled ? { id: firstDisabled.id, title: firstDisabled.title } : null,
+          messages: [
+            '⚠️ This enables one variant on the live Printify product so a redesign update can go through. It changes nothing else (same title, price, artwork, positions).',
+            enabledCount > 0 ? `Already has ${enabledCount} enabled variant(s) — nothing to change.` : `Would enable variant ${firstDisabled.id} (${firstDisabled.title}).`,
+            'To run it, send the same request again with "confirm": true.',
+          ],
+        });
+      }
       const preview = await previewMassSync();
       return res.status(200).json({
         success: true,
@@ -847,6 +898,12 @@ async function massProductsHandler(req, res) {
 
     if (step === 'redesign-drafts') {
       const result = await createRedesignDrafts({ designs: body.designs, mapping: body.mapping, deps: { db: pool } });
+      return res.status(200).json({ success: true, ...result });
+    }
+
+    if (step === 'enable-variant') {
+      if (!body.productId) return res.status(400).json({ error: 'productId is required.' });
+      const result = await enableVariant({ productId: body.productId, variantId: body.variantId });
       return res.status(200).json({ success: true, ...result });
     }
 

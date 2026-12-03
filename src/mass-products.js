@@ -771,12 +771,18 @@ function matchDesignForProduct(product, cleanDesigns) {
 
 // Positions of an existing product's print areas, from its detail. The
 // list response has no print_areas, so the detail is fetched per product
-// being remade (read-only).
+// being remade (read-only). Keep whether each placeholder actually had
+// artwork on it: a redesign must not add a print to a position the
+// original left blank (e.g. the back of a front-only tee) — Printify
+// rejects that update.
 function positionsFromDetail(detail) {
   const areas = Array.isArray(detail?.print_areas) ? detail.print_areas : [];
   return areas.map((a) => ({
     variant_ids: a.variant_ids || [],
-    placeholders: (a.placeholders || []).map((ph) => ph.position),
+    placeholders: (a.placeholders || []).map((ph) => ({
+      position: ph.position,
+      hasImage: Array.isArray(ph.images) && ph.images.length > 0,
+    })),
   }));
 }
 
@@ -848,7 +854,7 @@ export async function planRedesign({ designs, mapping, deps = {} }) {
       : `${cleanDesignTitle(design.fileName)} — ${target.blueprintTitle}`;
     const positions = target
       ? target.positions
-      : detailAreas.flatMap((a) => a.placeholders);
+      : detailAreas.flatMap((a) => a.placeholders.map((p) => p.position));
     const variantSizes = target
       ? target.variantSizes
       : [...new Set((detail.variants || []).map((v) => variantSize(v)).filter(Boolean))].sort();
@@ -877,7 +883,12 @@ export async function planRedesign({ designs, mapping, deps = {} }) {
       }))
       : detailAreas.map((a) => ({
         variant_ids: a.variant_ids,
-        placeholders: a.placeholders.map((position) => ({ position, images: [{ id: null, x: 0.5, y: 0.5, scale: 1, angle: 0 }] })),
+        // Only placeholders that had artwork get the new image — a blank
+        // position stays blank instead of gaining a print the product never had.
+        placeholders: a.placeholders.map(({ position, hasImage }) => ({
+          position,
+          images: hasImage ? [{ id: null, x: 0.5, y: 0.5, scale: 1, angle: 0 }] : [],
+        })),
       }));
     // Uniqueness: only the title must stay unique — designs may be shared
     // across products. (One design on many product types is normal
@@ -1092,6 +1103,72 @@ export async function getProductDetails({ productIds, deps = {} }) {
     }
   }
   return { ok: true, step: 'product-detail', products, failed, total: products.length };
+}
+
+// --- Enable one variant on a live Printify product ------------------------
+// Printify rejects an in-place redesign PUT for a product whose variants
+// are ALL disabled ("Failed to updateProductFromDesign: HTTP 400"), and
+// flipping is_enabled inside the redesign PUT itself does not rescue it —
+// the stored product still has zero enabled variants when the design step
+// validates. So enable one variant FIRST with a minimal PUT that changes
+// nothing else (same title, description, prices, artwork, positions, tags,
+// visibility), then run the normal sync. One product at a time,
+// admin-gated, confirm-required. If the variant is already enabled this
+// is a no-op.
+export async function enableVariant({ productId, variantId, deps = {} }) {
+  const printifyFn = deps.printifyFn || printify;
+  const id = String(productId || '').trim();
+  if (!id) return { ok: false, step: 'enable-variant', error: 'productId is required.' };
+  const detail = await printifyFn('get', { productId: id });
+  const variants = (detail?.variants || []).map((v) => ({ id: v.id, price: v.price, is_enabled: v.is_enabled }));
+  if (!variants.length) return { ok: false, step: 'enable-variant', productId: id, error: 'Product has no variants.' };
+  // A specific variant was requested: enable that one (no-op if already on).
+  let enabledId = null;
+  if (variantId != null && String(variantId) !== '') {
+    const target = variants.find((v) => String(v.id) === String(variantId));
+    if (!target) return { ok: false, step: 'enable-variant', productId: id, error: `Variant ${variantId} not found on this product.` };
+    if (target.is_enabled) {
+      return {
+        ok: true, step: 'enable-variant', productId: id, variantId: target.id, alreadyEnabled: true,
+        summary: `Variant ${target.id} is already enabled on "${detail?.title || id}" — nothing to change.`,
+      };
+    }
+    target.is_enabled = true;
+    enabledId = target.id;
+  } else {
+    // No variant requested: the step only exists to get a product from zero
+    // enabled variants to one. If any variant is already on, there is
+    // nothing to do — the redesign update can already go through.
+    const alreadyOn = variants.filter((v) => v.is_enabled);
+    if (alreadyOn.length) {
+      return {
+        ok: true, step: 'enable-variant', productId: id, alreadyEnabled: true,
+        enabledNow: alreadyOn.map((v) => v.id),
+        summary: `"${detail?.title || id}" already has ${alreadyOn.length} enabled variant(s) — nothing to change.`,
+      };
+    }
+    variants[0].is_enabled = true;
+    enabledId = variants[0].id;
+  }
+  const updated = await printifyFn('update', {
+    productId: id,
+    productData: {
+      title: detail.title,
+      description: detail.description || '',
+      blueprint_id: detail.blueprint_id,
+      print_provider_id: detail.print_provider_id,
+      variants,
+      print_areas: detail.print_areas || [],
+      tags: detail.tags || [],
+      visible: detail.visible !== false,
+      is_locked: false,
+    },
+  });
+  const enabledNow = (updated?.variants || []).filter((v) => v.is_enabled).map((v) => v.id);
+  return {
+    ok: true, step: 'enable-variant', productId: id, variantId: enabledId, enabledNow,
+    summary: `Enabled variant ${enabledId} on "${detail?.title || id}" — ${enabledNow.length} variant(s) enabled now. Run sync to push the redesign.`,
+  };
 }
 
 // --- Step 3: SYNC (live — pushes drafts to Printify + publishes) ----------
