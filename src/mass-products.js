@@ -865,6 +865,11 @@ export async function planRedesign({ designs, mapping, deps = {} }) {
     const variants = target
       ? target.variants
       : (detail.variants || []).map((v) => ({ id: v.id, price: priceCents, is_enabled: v.is_enabled !== false, size: variantSize(v) }));
+    // Printify rejects an update that leaves a product with zero enabled
+    // variants (HTTP 400 on updateProductFromDesign) — and a product with
+    // no enabled variant cannot be bought. Some older products have every
+    // variant disabled; enable the first so the remake is purchasable.
+    if (!target && variants.length && !variants.some((v) => v.is_enabled)) variants[0].is_enabled = true;
     const printAreasTemplate = target
       ? target.placeholdersByPosition.map(({ position, variantIds }) => ({
         variant_ids: variantIds,
@@ -1137,6 +1142,10 @@ export async function syncDrafts({ ids, limit = DEFAULT_RUN_LIMIT, deps = {} }) 
         if (!designUrl) throw new Error('Draft has no design image URL.');
         const imageId = await uploadDesign(designUrl, row.name);
         const variants = toPrintifyVariants(row);
+        // Guard for drafts planned before the plan-time fix: Printify
+        // rejects an update with zero enabled variants, and a product with
+        // none cannot be bought. Enable the first variant if all are off.
+        if (variants.length && !variants.some((v) => v.is_enabled)) variants[0].is_enabled = true;
         const printAreas = buildPrintAreas(row, imageId);
         const tags = JSON.parse(row.tags_json || '[]');
         const supersedes = row.supersedes_printify_id ? String(row.supersedes_printify_id) : null;
