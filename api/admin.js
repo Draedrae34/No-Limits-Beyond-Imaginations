@@ -1070,6 +1070,9 @@ async function ensureMessagesSchema() {
   await sql(`ALTER TABLE messages ADD COLUMN IF NOT EXISTS hidden BOOLEAN DEFAULT FALSE`);
   await sql(`ALTER TABLE messages ADD COLUMN IF NOT EXISTS admin_notes TEXT DEFAULT ''`);
   await sql(`ALTER TABLE messages ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()`);
+  // Auto-approve: every tribute shows on the wall instantly (owner's call,
+  // 2026-12-03). Approve anything still sitting pending from before the change.
+  await sql(`UPDATE messages SET approved = TRUE WHERE approved = FALSE`);
 }
 
 const actions = {
@@ -1116,7 +1119,7 @@ const actions = {
 
     const rows = await sql(
       `INSERT INTO messages (name, message, font, color, approved, hidden)
-       VALUES ($1, $2, $3, $4, FALSE, FALSE)
+       VALUES ($1, $2, $3, $4, TRUE, FALSE)
        RETURNING *`,
       [name, message, font || 'Rajdhani', color || '#FFD700']
     );
