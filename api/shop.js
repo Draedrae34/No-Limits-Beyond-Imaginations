@@ -137,8 +137,10 @@ async function fetchAllShopProducts() {
     const data = await printifyFetch(`shops/${process.env.PRINTIFY_SHOP_ID}/products.json?limit=${limit}&page=${page}`);
     const items = data.data || data || [];
     all.push(...items);
-    const total = data.total != null ? Number(data.total) : null;
-    if (!items.length || (total != null && all.length >= total) || items.length < limit) break;
+    // Printify's `total` field is stale (it under-counts the shop), so never
+    // trust it to stop paging — keep going until a page comes back short or
+    // empty, otherwise products past the stale count never show in the shop.
+    if (!items.length || items.length < limit) break;
     page++;
     if (page > 50) break; // safety cap
   }
