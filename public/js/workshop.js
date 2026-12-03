@@ -351,10 +351,18 @@ function initLilMysticPanel() {
     </div>`;
 
   if (!window.lilMystic) {
-    window.lilMystic = new LilMystic("mystic-holo");
-    logWorkshopEvent("Lil Mystic hologram online.");
-    window.lilMystic?.performGesture("greet");
-    setTimeout(() => window.lilMystic?.onWindowResize?.(), 100);
+    // The hologram class lives in src/private/lil-mystic.js, which the
+    // browser never loads — a bare `new LilMystic` threw here and killed
+    // the whole workshop script before initializeWorkshop() ran, leaving
+    // every workshop button unwired. Guard it so init survives.
+    if (typeof LilMystic === 'function') {
+      window.lilMystic = new LilMystic("mystic-holo");
+      logWorkshopEvent("Lil Mystic hologram online.");
+      window.lilMystic?.performGesture("greet");
+      setTimeout(() => window.lilMystic?.onWindowResize?.(), 100);
+    } else {
+      logWorkshopEvent("Lil Mystic hologram unavailable — running without it.", "warning");
+    }
   } else {
     window.lilMystic.onWindowResize?.();
   }
@@ -904,7 +912,13 @@ tabs.forEach((btn) => {
 });
 
 // Start Lil Mystic immediately in the workspace as the permanent AI presence.
-initLilMysticPanel();
+// Never let the Mystic panel kill the workshop: the buttons and init below
+// must still run even if the hologram setup fails.
+try {
+  initLilMysticPanel();
+} catch (err) {
+  console.error('[Workshop] initLilMysticPanel failed:', err);
+}
 
 window.addEventListener('ai-activate', () => {
   document.querySelector('.tab-btn[data-tab="mystic"]')?.click();
