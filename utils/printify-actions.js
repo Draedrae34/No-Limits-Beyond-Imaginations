@@ -217,8 +217,11 @@ export default async function printify(action = 'status', options = {}) {
     case 'list':
     case 'adminList': {
       if (!shopId) throw new Error('PRINTIFY_SHOP_ID not set');
-      const limit = Math.max(1, Math.min(100, parseInt(options.limit, 10) || 100));
-      return printifyFetch(`shops/${shopId}/products.json?limit=${limit}`);
+      // Printify's page size tops out at 50 — anything larger is a 400
+      // ("limit: The limit may not be greater than 50.").
+      const limit = Math.max(1, Math.min(50, parseInt(options.limit, 10) || 50));
+      const page = Math.max(1, parseInt(options.page, 10) || 1);
+      return printifyFetch(`shops/${shopId}/products.json?limit=${limit}&page=${page}`);
     }
 
     case 'catalog': {
