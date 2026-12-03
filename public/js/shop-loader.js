@@ -77,7 +77,19 @@ class NLBLShopLoader {
     this.restoreCart();
     this.updateCartCount();
     this.renderCart();
+    // Re-restore whenever the page is shown again (including a back/forward
+    // cache restore, where DOMContentLoaded does not re-fire) and after the
+    // product load finishes, so the badge can never be left at 0 by a race
+    // between the restore and the async product fetch.
+    window.addEventListener("pageshow", () => {
+      this.restoreCart();
+      this.updateCartCount();
+      this.renderCart();
+    });
     await this.loadProducts();
+    this.restoreCart();
+    this.updateCartCount();
+    this.renderCart();
     this.renderCategoryOptions();
   }
 
@@ -188,7 +200,7 @@ class NLBLShopLoader {
     const countEl = document.getElementById("product-count");
     if (!countEl) return;
     countEl.style.display = "block";
-    countEl.innerHTML = `Loading the vault… <span>${this.products.length}</span> products so far`;
+    countEl.innerHTML = `Loading the vault… <span>${this.products.length}</span>&nbsp;products so far`;
   }
 
   finishLoadingProgress() {
