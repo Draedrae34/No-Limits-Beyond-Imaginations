@@ -155,9 +155,26 @@ async function fetchPrintifyCatalog() {
   const fallbackImage = logos[0]?.publicUrl || null;
   return items.map(p => {
     const { type, basePrice } = classifyProduct(p.title, p.tags);
-    // Prefer an all-over-print / back / large placement image, fall back to first image
+    // Display image: it must show where the design actually is, never a
+    // blank side. Printify's list includes print_areas, so find which
+    // positions carry artwork, then prefer a mockup of one of those
+    // positions (front first, then back). The old code always preferred the
+    // back mockup, so front-print products showed a blank back.
     const imgs = (p.images || []);
-    const best = imgs.find(img => img.position === 'back') || imgs.find(img => img.position === 'front') || imgs[0];
+    const designed = new Set();
+    for (const area of (p.print_areas || [])) {
+      for (const ph of (area.placeholders || [])) {
+        if (ph.images && ph.images.length) designed.add(ph.position);
+      }
+    }
+    const byPos = (pos) => imgs.find(img => img.position === pos);
+    const best =
+      (designed.has('front') ? byPos('front') : null) ||
+      (designed.has('back') ? byPos('back') : null) ||
+      [...designed].map(byPos).find(Boolean) ||
+      byPos('all') ||
+      imgs.find(img => img.is_default) ||
+      imgs[0];
     const image = (best?.src) || imgs[0]?.src || fallbackImage;
     // Real variant data: first enabled variant drives PayPal checkout (variant_id) and pricing
     const variants = (p.variants || []).filter(v => v.is_enabled !== false);
