@@ -55,6 +55,7 @@ import {
   planRedesign,
   createRedesignDrafts,
   verifyDrafts,
+  getProductDetails,
 } from '../src/mass-products.js';
 
 // ================= auth — workshop login/logout/reset/status (was api/auth.js) =================
@@ -746,8 +747,8 @@ async function massProductsHandler(req, res) {
         segments: SEGMENTS,
         defaultTypes: DEFAULT_TYPES,
         draftCounts: byStatus,
-        steps: ['plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify'],
-        note: 'plan = dry-run preview (read-only). drafts = create drafts in the workshop (needs confirm:true). sync = push drafts to Printify + publish (needs confirm:true). redesign-plan = dry-run preview of remaking existing products with new artwork. redesign-drafts = draft the remakes (needs confirm:true). verify = re-check synced products against their drafts (read-only).',
+        steps: ['plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify', 'product-detail'],
+        note: 'plan = dry-run preview (read-only). drafts = create drafts in the workshop (needs confirm:true). sync = push drafts to Printify + publish (needs confirm:true). redesign-plan = dry-run preview of remaking existing products with new artwork. redesign-drafts = draft the remakes (needs confirm:true). verify = re-check synced products against their drafts (read-only). product-detail = raw Printify record (variants + print areas) for given productIds (read-only).',
       });
     }
 
@@ -757,8 +758,8 @@ async function massProductsHandler(req, res) {
 
     const body = parseMassBody(req);
     const step = String(body.step || 'plan').toLowerCase();
-    if (!['plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify'].includes(step)) {
-      return res.status(400).json({ error: `Unknown step '${step}'. Use 'plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', or 'verify'.` });
+    if (!['plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify', 'product-detail'].includes(step)) {
+      return res.status(400).json({ error: `Unknown step '${step}'. Use 'plan', 'drafts', 'sync', 'redesign-plan', 'redesign-drafts', 'verify', or 'product-detail'.` });
     }
 
     // Step 1 — plan: dry run, read-only, no confirmation needed.
@@ -776,6 +777,13 @@ async function massProductsHandler(req, res) {
     // Verify: read-only audit of synced products against their drafts.
     if (step === 'verify') {
       const result = await verifyDrafts({});
+      return res.status(200).json({ success: true, ...result });
+    }
+
+    // Product detail: read-only diagnostic — raw Printify record
+    // (variants + print areas) for the given productIds. No confirm needed.
+    if (step === 'product-detail') {
+      const result = await getProductDetails({ productIds: body.productIds });
       return res.status(200).json({ success: true, ...result });
     }
 

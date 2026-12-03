@@ -1061,6 +1061,39 @@ export async function verifyDrafts({ deps = {} }) {
   };
 }
 
+// --- Read-only diagnostic: raw Printify detail for given product ids ------
+// Returns each product's variants and print areas exactly as Printify
+// reports them, so a failing update can be compared against a working one.
+// Read-only: no drafts, no sync, no publish. Capped at 10 ids per call.
+export async function getProductDetails({ productIds, deps = {} }) {
+  const printifyFn = deps.printifyFn || printify;
+  const ids = (Array.isArray(productIds) ? productIds : []).map(String).filter(Boolean).slice(0, 10);
+  const products = [];
+  const failed = [];
+  for (const id of ids) {
+    try {
+      const detail = await printifyFn('get', { productId: id });
+      products.push({
+        id: String(detail?.id ?? id),
+        title: detail?.title ?? '',
+        blueprint_id: detail?.blueprint_id ?? null,
+        print_provider_id: detail?.print_provider_id ?? null,
+        visible: detail?.visible,
+        is_locked: detail?.is_locked,
+        variants: (detail?.variants || []).map((v) => ({ id: v.id, title: v.title, price: v.price, is_enabled: v.is_enabled })),
+        print_areas: (detail?.print_areas || []).map((a) => ({
+          variant_ids: a.variant_ids || [],
+          placeholders: (a.placeholders || []).map((ph) => ({ position: ph.position, images: (ph.images || []).map((i) => ({ id: i.id, x: i.x, y: i.y, scale: i.scale, angle: i.angle })) })),
+        })),
+        image_count: (detail?.images || []).length,
+      });
+    } catch (err) {
+      failed.push({ productId: id, error: err.message });
+    }
+  }
+  return { ok: true, step: 'product-detail', products, failed, total: products.length };
+}
+
 // --- Step 3: SYNC (live — pushes drafts to Printify + publishes) ----------
 // Pushes finished drafts to Printify and refreshes the shop catalog cache.
 // Drafts are processed oldest-first in batches of 10, and each batch is
