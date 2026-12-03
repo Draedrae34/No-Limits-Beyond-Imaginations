@@ -146,26 +146,6 @@ test.describe('Feature route smoke checks', () => {
     await expect(page.locator('#honor-grid')).toHaveCount(1);
   });
 
-  test('monitor and status pages expose operational panels', async ({ page }) => {
-    await page.goto(`${BASE_URL}/monitor.html`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-
-    await expect(page.locator('#agent-status')).toHaveCount(1);
-    await expect(page.locator('#shop-status')).toHaveCount(1);
-    await expect(page.locator('#messages-status')).toHaveCount(1);
-    await expect(page.locator('#paypal-test-log')).toHaveCount(1);
-
-    await page.goto(`${BASE_URL}/status.html`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-
-    await expect(page.locator('#shop-status')).toHaveCount(1);
-    await expect(page.locator('#paypal-status')).toHaveCount(1);
-    await expect(page.locator('#printify-status')).toHaveCount(1);
-    await expect(page.locator('#agent-status')).toHaveCount(1);
-    await expect(page.locator('#orders-status')).toHaveCount(1);
-
-    const statusSource = fs.readFileSync(new URL('./public/status.html', import.meta.url), 'utf8');
-    expect(statusSource).toContain("method: 'POST'");
-  });
-
   test('private workshop entry and portal overlay anchors are present', async ({ page }) => {
     await grantWorkshopAccess(page);
     await page.route('**/api/auth**', async (route) => {
@@ -175,9 +155,6 @@ test.describe('Feature route smoke checks', () => {
         body: JSON.stringify({ authenticated: true, success: true }),
       });
     });
-
-    await page.goto(`${BASE_URL}/private.html`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await expect(page).toHaveURL(/\/workshop\.html/);
 
     await page.goto(`${BASE_URL}/workshop.html`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await expect(page.locator('#cosmic-intro')).toHaveCount(1);

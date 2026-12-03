@@ -559,15 +559,6 @@ async function agentHandler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const query = getQueryParams(req);
-  if (req.method === 'GET' && query.action === 'heartbeat') {
-    return res.status(200).json({
-      success: true,
-      status: 'ok',
-      service: 'Lil Mystic Agent',
-      timestamp: new Date().toISOString()
-    });
-  }
-
   // Auth check
   const user = await getCurrentUser(req);
   if (!user) {
