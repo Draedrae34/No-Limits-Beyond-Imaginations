@@ -72,6 +72,11 @@ class NLBLShopLoader {
     // BEFORE products finish loading — they must work while the vault
     // is still loading, not only after all 353 products arrive.
     this.setupEventListeners();
+    // Restore the saved cart (localStorage) so items survive navigation
+    // and reloads, then reflect it in the badge and the drawer.
+    this.restoreCart();
+    this.updateCartCount();
+    this.renderCart();
     await this.loadProducts();
     this.renderCategoryOptions();
   }
@@ -590,6 +595,34 @@ class NLBLShopLoader {
     btn.classList.add("cart-pulse");
   }
 
+  // --- Cart persistence (localStorage) ---
+  // The cart used to live only in memory, so navigating away from the
+  // shop wiped it. Persist it so it survives navigation and reloads.
+  saveCart() {
+    try {
+      localStorage.setItem("nlbl-cart", JSON.stringify(this.cart));
+    } catch (e) {
+      console.warn("Could not save cart:", e);
+    }
+  }
+
+  restoreCart() {
+    try {
+      const raw = localStorage.getItem("nlbl-cart");
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!Array.isArray(saved)) return;
+      // Keep only well-formed lines; drop anything malformed rather than
+      // crashing the shop.
+      this.cart = saved.filter((line) => line && typeof line === "object"
+        && typeof line.productId === "string" && typeof line.name === "string"
+        && Number.isFinite(Number(line.price)));
+    } catch (e) {
+      console.warn("Could not restore cart, starting empty:", e);
+      this.cart = [];
+    }
+  }
+
   updateCartCount() {
     const countEl = document.getElementById("cart-count");
     if (countEl) countEl.textContent = String(this.cart.length);
@@ -611,6 +644,7 @@ class NLBLShopLoader {
       variantTitle: v.title || "One size",
       price: Number(v.price) || Number(product.price) || 0,
     });
+    this.saveCart();
     this.updateCartCount();
     this.renderCart();
     this.pulseCart();
@@ -619,6 +653,7 @@ class NLBLShopLoader {
 
   removeCartLine(index) {
     this.cart.splice(index, 1);
+    this.saveCart();
     this.updateCartCount();
     this.renderCart();
   }
@@ -689,6 +724,7 @@ class NLBLShopLoader {
     if (!product) {
       // Product vanished from the catalog; drop the line and continue.
       this.cart = this.cart.filter((l) => l !== line);
+      this.saveCart();
       this.updateCartCount();
       this.renderCart();
       this.checkoutNextCartLine();
@@ -700,6 +736,7 @@ class NLBLShopLoader {
     this.startPaypalCheckout(product, variant, {
       onOrderComplete: () => {
         this.cart = this.cart.filter((l) => l !== line);
+        this.saveCart();
         this.updateCartCount();
         this.renderCart();
         if (remaining > 0) {
