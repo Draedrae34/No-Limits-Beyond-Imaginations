@@ -17,11 +17,17 @@
  *   Printify fulfillment has an address to ship to.
  */
 
-// Hides a product card when its image cannot load (e.g. a Printify mockup
-// for a product that was deleted/unpublished). Dead products are hidden,
-// never faked with a stand-in photo.
+// A product image that cannot load (e.g. a Printify mockup that went
+// dead) falls back to the branded placeholder so the card never renders
+// as a blank dark tile. Only if the placeholder itself fails is the card
+// removed (a genuinely dead product).
 function handleProductImageError(img) {
   if (!img) return;
+  if (!img.dataset.fallbackTried) {
+    img.dataset.fallbackTried = "true";
+    img.src = "/placeholder-product.png";
+    return;
+  }
   img.onerror = null;
   const card = img.closest('.product-card');
   if (card) {
@@ -54,13 +60,20 @@ class NLBLShopLoader {
 
   async init() {
     // The live Printify catalog fetch can take several seconds — show a
-    // loading state immediately so the grid never sits blank.
+    // loading state immediately so the grid never sits blank. Products
+    // render incrementally as each page arrives (loadProducts appends a
+    // page at a time), so the shop is usable long before all 353 load.
     const grid = this.getGridContainer();
     if (grid) grid.innerHTML = '<p class="shop-loading">Loading the vault…</p>';
+    // Attach the delegated card-click listener before any card exists, so
+    // the first incrementally appended page is clickable immediately.
+    this.attachCardListeners();
+    // Wire the controls (cart, Memorial Mode, scroll buttons, search)
+    // BEFORE products finish loading — they must work while the vault
+    // is still loading, not only after all 353 products arrive.
+    this.setupEventListeners();
     await this.loadProducts();
     this.renderCategoryOptions();
-    this.renderProducts(this.currentFilter);
-    this.setupEventListeners();
   }
 
   getGridContainer() {
@@ -71,26 +84,16 @@ class NLBLShopLoader {
     );
   }
 
+  // Loads the catalog page by page from /api/shop (50 products a page)
+  // and renders each page as it arrives, so the shop is usable after the
+  // first page (~a few seconds) instead of waiting for all 353 products
+  // (~20-30s). The cart, Memorial Mode and scroll buttons are wired in
+  // init() before loading starts, and the loading line shows a live count.
   async loadProducts() {
-    try {
-      // Prefer the unified shop endpoint so Printify catalog and local product data are merged.
-      const apiResponse = await fetch("/api/shop?action=list");
-      if (!apiResponse.ok) {
-        throw new Error("Shop API unavailable");
-      }
+    const loaded = await this.loadProductsIncremental();
+    if (loaded) return this.products;
 
-      const apiData = await apiResponse.json();
-      if (!apiData.products || !Array.isArray(apiData.products)) {
-        throw new Error("Invalid shop product payload");
-      }
-
-      this.products = apiData.products.map((product) => this.normalizeProduct(product));
-      return this.products;
-    } catch (apiError) {
-      console.warn("Shop API load failed, falling back to static source:", apiError);
-    }
-
-    // Fallback to static JSON
+    // Fallback to static JSON (only when the API gave us nothing at all).
     try {
       const response = await fetch("/shop-products.json");
       if (!response.ok) {
@@ -102,6 +105,7 @@ class NLBLShopLoader {
       this.products = products
         .map((product) => this.normalizeProduct(product))
         .filter((product) => product.active);
+      this.renderProducts(this.currentFilter);
       return this.products;
     } catch (error) {
       console.error("Unable to load products:", error);
@@ -111,6 +115,109 @@ class NLBLShopLoader {
       if (grid) grid.innerHTML = '<p class="no-products">Failed to load products. Please refresh the page.</p>';
       return [];
     }
+  }
+
+  // Fetches /api/shop one page at a time and appends each page to the
+  // grid as it arrives. Returns true when at least one product loaded
+  // (even if a later page fails — keep what we have), false when nothing
+  // loaded at all (caller falls back to the static JSON).
+  async loadProductsIncremental() {
+    this.products = [];
+    const seenTitles = new Set();
+    let page = 1;
+    const limit = 50;
+    try {
+      while (true) {
+        const apiResponse = await fetch(`/api/shop?action=list&page=${page}&limit=${limit}`);
+        if (!apiResponse.ok) {
+          console.warn("Shop API page failed:", apiResponse.status);
+          break;
+        }
+        const apiData = await apiResponse.json();
+        if (!apiData.products || !Array.isArray(apiData.products)) {
+          console.warn("Invalid shop product payload on page", page);
+          break;
+        }
+        const items = apiData.products.map((product) => this.normalizeProduct(product));
+        // Dedupe by normalized title across pages (same rule the server
+        // uses for the full catalog), so a duplicate never shows twice.
+        const fresh = items.filter((product) => {
+          const key = String(product.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+          if (!key || seenTitles.has(key)) return false;
+          seenTitles.add(key);
+          return true;
+        });
+        this.products.push(...fresh);
+        this.appendProducts(fresh);
+        this.renderCategoryOptions();
+        this.updateLoadingProgress();
+        if (!apiData.hasMore || items.length < limit) break;
+        page++;
+        if (page > 50) break; // safety cap
+      }
+    } catch (apiError) {
+      console.warn("Shop API load failed:", apiError);
+    }
+    this.finishLoadingProgress();
+    return this.products.length > 0;
+  }
+
+  // Appends one page of newly loaded products to the grid, respecting the
+  // active category filter and search query so a filtered view stays
+  // filtered as more products arrive.
+  appendProducts(newProducts) {
+    const container = this.getGridContainer();
+    if (!container) return;
+    // First page: drop the "Loading the vault…" placeholder.
+    const loadingEl = container.querySelector(".shop-loading");
+    if (loadingEl) loadingEl.remove();
+    const visible = newProducts.filter((p) => this.matchesCurrentView(p));
+    if (!visible.length) return;
+    container.insertAdjacentHTML("beforeend", visible.map((p) => this.createProductCard(p)).join(""));
+    // Event delegation (attachCardListeners) already covers new cards.
+    this.updateProductCount(document.querySelectorAll(".product-card").length);
+  }
+
+  // Honest loading state: shows how many products are on the page so far.
+  updateLoadingProgress() {
+    const countEl = document.getElementById("product-count");
+    if (!countEl) return;
+    countEl.style.display = "block";
+    countEl.innerHTML = `Loading the vault… <span>${this.products.length}</span> products so far`;
+  }
+
+  finishLoadingProgress() {
+    const grid = this.getGridContainer();
+    if (!grid) return;
+    if (!this.products.length) {
+      grid.innerHTML = '<p class="no-products">No products found.</p>';
+      return;
+    }
+    this.updateProductCount(document.querySelectorAll(".product-card").length);
+  }
+
+  // Whether a product belongs in the current view: the active category
+  // filter AND the search query (if any) must both match. Used by the
+  // search and by incremental appends so the two stay consistent.
+  // queryOverride lets the search pass the just-typed text instead of
+  // re-reading the input (identical in practice, safer when called
+  // programmatically).
+  matchesCurrentView(product, queryOverride) {
+    if (this.currentFilter && this.currentFilter !== "all") {
+      if ((product.category || "").toLowerCase() !== this.currentFilter.toLowerCase()) return false;
+    }
+    const searchInput = document.getElementById("product-search");
+    const query = this.normalizeSearchText(
+      queryOverride !== undefined ? queryOverride : (searchInput ? searchInput.value : "")
+    );
+    if (!query) return true;
+    const haystack = this.normalizeSearchText([
+      product.name,
+      product.description,
+      product.category,
+      ...(product.tags || []),
+    ].join(" "));
+    return haystack.includes(query);
   }
 
   normalizeProduct(product) {
@@ -192,7 +299,7 @@ class NLBLShopLoader {
            ${tagsHtml}
            <h3 class="product-title">${this.escapeHtml(product.name)}</h3>
            <p class="product-category">${this.escapeHtml(product.category)}</p>
-           <p class="product-description">${this.escapeHtml(product.description)}</p>
+           <p class="product-description">${this.formatDescription(product.description)}</p>
            <div class="product-price">${priceDisplay}</div>
            <div class="product-actions">
              <button class="paypal-buy-now-btn" data-id="${product.id}">PayPal</button>
@@ -239,6 +346,14 @@ class NLBLShopLoader {
       .replace(/"/g, "&quot;");
   }
 
+  // Printify descriptions sometimes contain raw "<br/>" tags. Escaping
+  // everything shows them as visible text; rendering them raw would allow
+  // arbitrary HTML. So escape first, then let only <br> line breaks back
+  // through as real line breaks.
+  formatDescription(text) {
+    return this.escapeHtml(text).replace(/&lt;br\s*\/?&gt;/gi, "<br>");
+  }
+
   // "All Over" must match "All-over print" / "AOP": normalize hyphens and
   // underscores to spaces, collapse whitespace, and treat "AOP" as an alias
   // for "all over print" so either spelling finds the same products.
@@ -251,42 +366,39 @@ class NLBLShopLoader {
       .trim();
   }
 
+  // Card clicks use event delegation on the grid container (attached
+  // once), so cards appended later by incremental loading work too and
+  // re-rendering never stacks duplicate listeners on the same card.
   attachCardListeners() {
-    document.querySelectorAll(".paypal-buy-now-btn").forEach((button) => {
-      button.addEventListener("click", (event) => {
+    const container = this.getGridContainer();
+    if (!container || container.dataset.listenersAttached) return;
+    container.dataset.listenersAttached = "true";
+    container.addEventListener("click", (event) => {
+      const payBtn = event.target.closest(".paypal-buy-now-btn");
+      if (payBtn) {
         event.preventDefault();
-        this.initiatePaypalCheckout(button.dataset.id);
-      });
-    });
-
-    document.querySelectorAll(".quick-view").forEach((button) => {
-      button.addEventListener("click", (event) => {
+        this.initiatePaypalCheckout(payBtn.dataset.id);
+        return;
+      }
+      const qvBtn = event.target.closest(".quick-view");
+      if (qvBtn) {
         event.preventDefault();
-        this.showQuickView(button.dataset.id);
-      });
-    });
-
-    document.querySelectorAll(".product-card").forEach((card) => {
-      card.addEventListener("click", (event) => {
-        if (event.target.closest(".paypal-buy-now-btn, .quick-view")) return;
+        this.showQuickView(qvBtn.dataset.id);
+        return;
+      }
+      const card = event.target.closest(".product-card");
+      if (card) {
         this.showQuickView(card.dataset.productId);
-      });
+      }
     });
   }
 
   searchProducts(query) {
-    const normalized = this.normalizeSearchText(query);
-    const filtered = !normalized
-      ? this.products
-      : this.products.filter((product) => {
-          const haystack = this.normalizeSearchText([
-            product.name,
-            product.description,
-            product.category,
-            ...(product.tags || []),
-          ].join(" "));
-          return haystack.includes(normalized);
-        });
+    // Search respects the active category filter — a search with "Mug"
+    // highlighted must not return hoodies. matchesCurrentView applies
+    // both the filter and the query; an empty query just shows the
+    // filtered category.
+    const filtered = this.products.filter((product) => this.matchesCurrentView(product, query));
 
     const container = this.getGridContainer();
     if (!container) return;
@@ -346,8 +458,14 @@ class NLBLShopLoader {
     if (modalCheckout) {
       modalCheckout.addEventListener("click", () => {
         if (!this.modalProduct) return;
+        // Capture the product + variant BEFORE closing the modal:
+        // closeProductModal() nulls both fields, so reading them after
+        // the close passed (null, null) to checkout and the PayPal panel
+        // opened empty (renderPaypalButton bails on a null product).
+        const product = this.modalProduct;
+        const variant = this.selectedVariant;
         this.closeProductModal();
-        this.startPaypalCheckout(this.modalProduct, this.selectedVariant);
+        this.startPaypalCheckout(product, variant);
       });
     }
 
@@ -411,7 +529,7 @@ class NLBLShopLoader {
       imageEl.src = "/placeholder-product.png";
     };
     titleEl.textContent = product.name;
-    descEl.textContent = product.description || "";
+    descEl.innerHTML = this.formatDescription(product.description || "");
     if (priceEl) priceEl.textContent = this.formatPrice(this.getCheckoutPrice(product, this.selectedVariant));
     if (tagsEl) {
       tagsEl.innerHTML = (product.tags || [])
@@ -614,6 +732,14 @@ class NLBLShopLoader {
   }
 
   async startPaypalCheckout(product, variant, opts = {}) {
+    // Defensive: never open an empty PayPal panel. If there is no
+    // product (a wiring bug), say so instead of showing a blank panel.
+    if (!product) {
+      const status = document.getElementById("paypal-checkout-status");
+      if (status) status.textContent = "Something went wrong — no product selected. Please try again.";
+      this.showError("No product selected for checkout.");
+      return;
+    }
     this.currentPaypalProduct = product;
     this.selectedVariant = variant || null;
     this.onOrderComplete = typeof opts.onOrderComplete === "function" ? opts.onOrderComplete : null;
@@ -709,7 +835,18 @@ class NLBLShopLoader {
     const product = this.currentPaypalProduct;
     const container = document.getElementById("paypal-button-container");
     const status = document.getElementById("paypal-checkout-status");
-    if (!product || !container || !status || !window.paypal) return;
+    // Never leave the panel blank: if there is nothing to pay for, or the
+    // PayPal SDK never loaded, say so in the panel instead of rendering
+    // nothing (the old code silently returned and the panel sat empty).
+    if (!container || !status) return;
+    if (!product) {
+      status.textContent = "Something went wrong — no product selected. Please close this and try again.";
+      return;
+    }
+    if (!window.paypal) {
+      status.textContent = "PayPal's payment script failed to load. Please close this and try again.";
+      return;
+    }
 
     const variant = this.selectedVariant;
     const variantId = variant?.id || product.variant_id || "";
