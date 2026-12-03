@@ -44,6 +44,9 @@ class NLBLShopLoader {
     // Fired once after a PayPal order is verified + logged (cart checkout
     // chains one line per PayPal transaction through this).
     this.onOrderComplete = null;
+    // Last PayPal order that completed successfully — the thank-you page
+    // reads this (via the URL) to show the order number and product.
+    this.lastCompletedOrder = null;
     this.cartCheckoutQueue = [];
 
     this.init();
@@ -555,7 +558,13 @@ class NLBLShopLoader {
   checkoutNextCartLine() {
     const line = this.cartCheckoutQueue.shift();
     if (!line) {
-      this.showNotification("All cart items ordered — thank you!");
+      // Queue exhausted — if a line completed, send the buyer to the
+      // thank-you page; otherwise just confirm nothing is left.
+      if (this.lastCompletedOrder) {
+        this.redirectToSuccess();
+      } else {
+        this.showNotification("All cart items ordered — thank you!");
+      }
       return;
     }
     const product = this.products.find((p) => String(p.id) === line.productId);
@@ -580,7 +589,12 @@ class NLBLShopLoader {
           if (status) status.textContent = `Item done — ${remaining} more in your cart…`;
           setTimeout(() => this.checkoutNextCartLine(), 1200);
         } else {
-          this.showNotification("All cart items ordered — thank you!");
+          // Last cart line done — send the buyer to the thank-you page.
+          if (this.lastCompletedOrder) {
+            this.redirectToSuccess();
+          } else {
+            this.showNotification("All cart items ordered — thank you!");
+          }
         }
       },
     });
@@ -747,10 +761,17 @@ class NLBLShopLoader {
           if (result.success) {
             status.textContent = "Payment successful! Thank you.";
             this.showNotification(`Success: ${product.name} ordered.`);
+            // Remember the completed order for the thank-you page.
+            this.lastCompletedOrder = { orderId: order.id, productName: product.name };
             if (typeof this.onOrderComplete === "function") {
+              // Cart checkout: hand the line to the chain — the final line
+              // redirects to the thank-you page when the chain finishes.
               const cb = this.onOrderComplete;
               this.onOrderComplete = null;
               cb();
+            } else {
+              // Single buy-now: send the buyer to the thank-you page.
+              this.redirectToSuccess();
             }
           } else {
             status.textContent = "Payment capture failed. Please try again.";
@@ -768,6 +789,16 @@ class NLBLShopLoader {
         },
       })
       .render("#paypal-button-container");
+  }
+
+  // Send the buyer to the thank-you page with the last completed order.
+  redirectToSuccess() {
+    const done = this.lastCompletedOrder;
+    const params = new URLSearchParams();
+    if (done?.orderId) params.set("order", done.orderId);
+    if (done?.productName) params.set("product", done.productName);
+    const query = params.toString();
+    window.location.href = `/success.html${query ? `?${query}` : ""}`;
   }
 
   showNotification(message) {
