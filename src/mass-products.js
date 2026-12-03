@@ -23,11 +23,10 @@
 // silently built with EU/UK sizes. (A customer country switcher is a
 // separate storefront feature and is NOT part of this tool.)
 //
-// Uniqueness: every product must be different — same design + same
-// blueprint + same print areas + same sizes = a duplicate, and it is
-// refused/skipped. Size variants (S/M/L, Preemie/NB/6M...) of one product
-// are NOT duplicates. The check runs against the run itself, the workshop
-// drafts, and the synced products in the DB.
+// Sharing designs is normal: one design may be used on many products
+// (tee, hoodie, mug, leggings — that's how print-on-demand works).
+// Only titles must stay unique — two products with the same title would
+// be indistinguishable in the shop.
 //
 // Redesign: existing Printify products can be remade with new artwork.
 // Same blueprint/provider → updated in place (PUT). Different
@@ -490,10 +489,11 @@ async function resolveTypes(printifyFn, typeKeys) {
 }
 
 // --- Uniqueness ------------------------------------------------------------
-// A product is a duplicate when design + blueprint + print areas + enabled
-// sizes are all the same. Size variants of one product are NOT duplicates
-// (they share the sizes list), and a Preemie-only bodysuit is NOT a
-// duplicate of the full-size-range baby bodysuit (different sizes list).
+// Designs are shared freely across products — one design on many product
+// types is normal print-on-demand. Only the title must be unique: two
+// products with the same title would be indistinguishable in the shop.
+// (productSignature / loadExistingSignatures are kept for reporting and
+// tests, but signatures no longer block a product.)
 export function normalizeTitle(title) {
   return String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
@@ -562,32 +562,22 @@ async function buildPlan(printifyFn, cleanDesigns, typeKeys, deps = {}) {
   const existing = deps.existing || (await safeLoadExistingSignatures(deps.db));
   const items = [];
   const skipped = [];
-  const seenSignatures = new Set();
   const bySegment = {};
   for (const design of cleanDesigns) {
     const designTitle = cleanDesignTitle(design.fileName);
     for (const r of resolved) {
       const type = PRODUCT_TYPES.find((t) => t.key === r.type);
       const title = `${designTitle} — ${type.titlePrefix ? `${type.titlePrefix} ` : ''}${r.blueprintTitle}`;
-      const signature = productSignature({
-        designUrl: designKey(design),
-        blueprintId: r.blueprintId,
-        positions: r.positions,
-        variantSizes: r.variantSizes,
-      });
+      // Designs may be shared across products — only the title must be
+      // unique. (A design on many product types is normal print-on-demand.)
       let dupReason = null;
-      if (seenSignatures.has(signature)) {
-        dupReason = `Duplicate of another product in this same run — the same design on the same ${r.blueprintTitle} with the same print areas and sizes.`;
-      } else if (existing.signatures.has(signature)) {
-        dupReason = `Already exists — the same design on the same ${r.blueprintTitle} with the same print areas and sizes is already in the workshop or Printify.`;
-      } else if (existing.byTitle.has(normalizeTitle(title))) {
+      if (existing.byTitle.has(normalizeTitle(title))) {
         dupReason = `A product with this title already exists in the workshop ("${title}").`;
       }
       if (dupReason) {
         skipped.push({ design: design.fileName, type: r.type, typeLabel: r.typeLabel, segment: r.segment, reason: dupReason });
         continue;
       }
-      seenSignatures.add(signature);
       bySegment[r.segment] = (bySegment[r.segment] || 0) + 1;
       items.push({
         design: design.fileName,
@@ -834,7 +824,6 @@ export async function planRedesign({ designs, mapping, deps = {} }) {
   }
 
   const redesigns = [];
-  const seenSignatures = new Set();
   const targetCache = new Map();
   for (const { product, design, targetType } of work) {
     let target = null;
@@ -885,30 +874,19 @@ export async function planRedesign({ designs, mapping, deps = {} }) {
         variant_ids: a.variant_ids,
         placeholders: a.placeholders.map((position) => ({ position, images: [{ id: null, x: 0.5, y: 0.5, scale: 1, angle: 0 }] })),
       }));
-    // Uniqueness: the remade product must not duplicate a different
-    // product that already has this design on this blueprint. (The product
-    // being remade itself is excluded — it is the thing being replaced.)
-    const signature = productSignature({
-      designUrl: designKey(design),
-      blueprintId: newBlueprintId,
-      positions,
-      variantSizes,
-    });
+    // Uniqueness: only the title must stay unique — designs may be shared
+    // across products. (One design on many product types is normal
+    // print-on-demand.)
     const otherTitle = (product.title !== newTitle && existing.some((p) => p.id !== product.id && normalizeTitle(p.title) === normalizeTitle(newTitle)))
       || (dbExisting.byTitle.has(normalizeTitle(newTitle)) && normalizeTitle(dbExisting.byTitle.get(normalizeTitle(newTitle)).name) !== normalizeTitle(product.title));
     let dupReason = null;
-    if (seenSignatures.has(signature)) {
-      dupReason = `Another product in this redesign run already uses this design on the same product with the same print areas and sizes.`;
-    } else if (dbExisting.signatures.has(signature) && !dbExisting.byTitle.get(normalizeTitle(product.title))) {
-      dupReason = `Another product already has this design on the same product with the same print areas and sizes.`;
-    } else if (otherTitle) {
+    if (otherTitle) {
       dupReason = `Another product already uses the title "${newTitle}".`;
     }
     if (dupReason) {
       skipped.push({ productId: product.id, title: product.title, reason: dupReason });
       continue;
     }
-    seenSignatures.add(signature);
     redesigns.push({
       productId: product.id,
       title: product.title,
