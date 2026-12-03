@@ -2252,7 +2252,10 @@ async function runMassRedesign(step) {
     if (!designs.length) { statusEl.textContent = "Choose design files first (the new artwork) in the Mass Products box above."; return; }
     const mapping = step === "load" ? undefined : collectRedesignMapping();
     if (step !== "load" && !mapping.length) { statusEl.textContent = "Pick a design for at least one product first."; return; }
-    if (step === "create" && !confirm(`Create redesign drafts for ${mapping.length} product(s)? Nothing is pushed to Printify yet.`)) return;
+    // No native confirm() here: automated and embedded browsers swallow
+    // the dialog (it returns false), so the click would silently do
+    // nothing. Clicking CREATE REDESIGN DRAFTS is itself the confirmation;
+    // nothing is pushed to Printify yet.
     statusEl.textContent = step === "load" ? "Loading your Printify products..." : step === "preview" ? "Planning the redesign (dry run)..." : "Creating redesign drafts...";
     const body = { step: step === "create" ? "redesign-drafts" : "redesign-plan", designs, mapping };
     if (step === "create") body.confirm = true;
@@ -2289,7 +2292,9 @@ async function runMassProducts(step) {
 
   try {
     if (step === "sync") {
-      if (!confirm("Push all waiting drafts to Printify (create + publish)?")) return;
+      // No native confirm() here: automated and embedded browsers swallow
+      // the dialog (it returns false), so the click would silently do
+      // nothing. Clicking SYNC is itself the confirmation.
       statusEl.textContent = "Syncing drafts to Printify...";
       planEl.textContent = "";
       const res = await fetch("/api/mass-products", {
@@ -2339,7 +2344,9 @@ async function runMassProducts(step) {
     }
 
     // step === "drafts"
-    if (!confirm(`Create ${designs.length} design(s) × ${types.length} product type(s) as drafts in the workshop?`)) return;
+    // No native confirm() here: automated and embedded browsers swallow
+    // the dialog (it returns false), so the click would silently do
+    // nothing. Clicking CREATE DRAFTS is itself the confirmation.
     statusEl.textContent = "Creating drafts in the workshop...";
     const res = await fetch("/api/mass-products", {
       method: "POST",
