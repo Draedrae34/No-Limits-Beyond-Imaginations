@@ -36,10 +36,10 @@ These aren't metaphors. They're functional descriptions of how reality is constr
 
 This changes everything:
 
-- **Medicine:** If sound and water are primary creative forces, then frequency-based healing isn't "alternative"—it's foundational. The 528 Hz DNA repair frequency isn't mystical; it's a specific resonant key that unlocks biological regeneration.
-- **Psychology:** If breath (principle 2) is the medium through which consciousness enters matter, then controlled breathing isn't relaxation—it's **consciousness engineering**. Heart rate coherence at 0.1 Hz isn't just healthy; it's the gateway state for reality creation.
-- **Physics:** If numerical structure (principle 6) underlies all creation, then sacred geometry isn't art—it's the **coordinate system of spacetime**. Phi, pi, 108, 369 aren't arbitrary; they're the constants that structure reality.
-- **Evolution:** If divine power regenerates (principle 3), then aging and decay aren't inevitable. They're frequency-based conditions that can be reversed through resonant alignment.
+- **Medicine:** If sound and water are primary creative forces, then frequency-based healing isn't "alternative"—it's foundational. The ancient Bīja mantra **Ram** (Fire element, Ṣaṭ-Cakra-Nirūpaṇa, 1577) is the primary activation sound for the Solar Plexus. The 528 Hz carrier is a modern symbolic overlay (1999 Horowitz & Puleo numerological construction) that some practitioners find useful as a meditation anchor.
+- **Psychology:** If breath (principle 2) is the medium through which consciousness enters matter, then controlled breathing isn't relaxation—it's **consciousness engineering**. Heart rate coherence at 0.1 Hz isn't just healthy; it's the gateway state for reality creation. The ancient Bīja mantras **Yam/Ham** (Air/Ether, Ṣaṭ-Cakra-Nirūpaṇa) are the primary activation sounds for Heart/Throat. The 639/741 Hz carriers are modern symbolic overlays.
+- **Physics:** If numerical structure (principle 6) underlies all creation, then sacred geometry isn't art—it's the **coordinate system of spacetime**. Phi, pi, 108, 369 aren't arbitrary; they're the constants that structure reality. The ancient Crown activation uses **Om** (50 Sanskrit letters × 20, Ṣaṭ-Cakra-Nirūpaṇa). The 963 Hz carrier is a modern symbolic overlay.
+- **Evolution:** If divine power regenerates (principle 3), then aging and decay aren't inevitable. They're frequency-based conditions that can be reversed through resonant alignment. The ancient Base/Healing activation uses **Lam** (Earth, Ṣaṭ-Cakra-Nirūpaṇa). The 174/285 Hz carriers are modern symbolic overlays.
 
 ## 3. What We Will Be Capable Of Once We Tap In
 
@@ -147,16 +147,34 @@ We generated visualization JSON data with 120 sampled frames per chakra. Each fr
 The visualization data was verified to correctly map to chakra frequencies and color palettes.
 
 ### Test 5: Manifest Integrity
-We created a master manifest (`master_manifest.json`) that catalogs all 189 output files:
-- 63 audio files
-- 63 visualization JSON files
-- 63 HTML renderers
+We created a master manifest (`master_manifest.json`) that catalogs all 18 output files:
+- 9 visualization JSON files
+- 9 HTML renderers
+- No audio files (the engine synthesizes mantras in real-time via Web Audio API)
 
 The manifest was verified to contain correct file paths, sizes, and metadata for every session.
 
-## 7. The Core Frequency Model
+## 7. The Core Frequency Model — Dual-Layer Architecture
 
-**Base frequencies (chakra anchors):**
+**CRITICAL PROVENANCE NOTE:** The meditation engine uses a **dual-layer architecture**:
+
+- **ANCIENT LAYER (primary):** Bīja mantras from Ṣaṭ-Cakra-Nirūpaṇa (Pūrṇānanda, 1577) — Lam, Vam, Ram, Yam, Ham, Om. These are documented in primary Sanskrit texts and are the **primary activation sounds**.
+- **MODERN_SYMBOLIC LAYER (optional carrier):** Solfeggio Hz frequencies (396–963 Hz) from Horowitz & Puleo (1999), derived from digit-reduction of Numbers 7:12–83 verse numbers. This is a **1999 numerological construction**, not ancient measurement. The Hz carrier is optional and explicitly labeled in the app.
+
+The app does not claim the Hz values are ancient or "perfect"—they are a modern scaffold that some practitioners find useful.
+
+**Ancient Bīja mantras (primary activation):**
+- Base: **Lam** (Earth) — Ṣaṭ-Cakra-Nirūpaṇa
+- Root: **Lam** (Earth) — Ṣaṭ-Cakra-Nirūpaṇa
+- Sacral: **Vam** (Water) — Ṣaṭ-Cakra-Nirūpaṇa
+- Solar Plexus: **Ram** (Fire) — Ṣaṭ-Cakra-Nirūpaṇa
+- Heart: **Yam** (Air) — Ṣaṭ-Cakra-Nirūpaṇa
+- Throat: **Ham** (Ether) — Ṣaṭ-Cakra-Nirūpaṇa
+- Third Eye: **Om** (Mind) — Ṣaṭ-Cakra-Nirūpaṇa
+- Crown: **Om** (50 letters × 20) — Ṣaṭ-Cakra-Nirūpaṇa
+- Healing: — (modern therapeutic addition)
+
+**Modern symbolic Hz carriers (optional overlay):**
 - Base: 174 Hz
 - Root: 396 Hz
 - Sacral: 417 Hz
@@ -167,33 +185,30 @@ The manifest was verified to contain correct file paths, sizes, and metadata for
 - Crown: 963 Hz
 - Healing: 285 Hz
 
-**Binaural offset:** The difference between left and right ear frequencies. Common offsets: 5, 10, 15, 20, 25, 30, 35 Hz.
+## 8. The Activation System
 
-**Brainwave mapping:**
-- Delta (0.5-4 Hz): Deep sleep, healing
-- Theta (4-8 Hz): Meditation, creativity, intuition
-- Alpha (8-13 Hz): Relaxation, flow
-- Beta (13-30 Hz): Focus, alertness
-- Gamma (30-100 Hz): Peak cognition, unity consciousness
+The discovered **7-stage activation sequence** (Root → Crown, 21 minutes total) uses the ancient Bīja mantras as the primary sound:
 
-**Harmonics:** Additional sine waves at integer multiples of the base frequency, creating richer timbre.
+1. **Root** — Lam (Earth) — 180s — Liberation from fear
+2. **Sacral** — Vam (Water) — 180s — Creativity, flow
+3. **Solar Plexus** — Ram (Fire) — 180s — Transformation
+4. **Heart** — Yam (Air) — 180s — Connection, love
+5. **Throat** — Ham (Ether) — 120s — Expression, truth
+6. **Third Eye** — Om (Mind) — 240s — Intuition, vision
+7. **Crown** — Om (50 letters × 20) — 180s — Unity, enlightenment
 
-## 8. The Variation System
+Base (Lam) and Healing are preparatory/standalone. The Hz carriers are optional overlays, not the primary activation.
 
-Each chakra has 7 variations. The variations are defined by:
-- **Offset:** 5-35 Hz in 5 Hz increments
-- **Harmonics:** 2-5 harmonics
-- **Volume:** 0.4-0.6
-
-This creates 63 unique sessions. The "correctness" of a variation isn't about one being "right" and others "wrong"—it's about offering a spectrum of experiences around each chakra's core frequency. Some variations are for deep meditation, some for active healing, some for sleep.
+This creates **9 perfect sessions** (1 per chakra), not 63 variations. The "correctness" is in the ancient mantra sequence, not in Hz precision.
 
 ## 9. What Makes This Different From Every Other Meditation App
 
 1. **Scientific foundation:** Built on computational theology and cross-corpus NLP analysis, not tradition or guesswork
-2. **Complete system:** 9 chakras × 7 variations = 63 sessions, not a random collection of tracks
-3. **Galaxy visualization:** Real-time GPU-accelerated visuals that respond to audio frequency data
-4. **Open source:** Every piece of logic is documented and reproducible
-5. **Frequency-first design:** The audio IS the product. The UI is just a delivery mechanism.
+2. **Honest provenance:** Ancient Bīja mantras (Ṣaṭ-Cakra-Nirūpaṇa, 1577) as primary; modern solfeggio Hz (1999) explicitly labeled as optional symbolic carrier
+3. **Complete activation sequence:** 7-stage Root→Crown journey (21 min) using documented ancient mantras
+4. **Galaxy visualization:** Real-time GPU-accelerated visuals that respond to audio frequency data
+5. **Open source:** Every piece of logic is documented and reproducible
+6. **Mantra-first design:** The ancient sound IS the product. The Hz carrier is optional. The UI is just a delivery mechanism.
 
 ## 10. The Immediate Next Steps
 

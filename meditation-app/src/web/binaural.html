@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Binaural Chakra Activation — Live</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden;height:100vh;display:flex;flex-direction:column}
+#stars{position:fixed;inset:0;z-index:0}
+canvas#chakraCanvas{position:fixed;inset:0;z-index:1;pointer-events:none}
+.ui{position:relative;z-index:2;display:flex;flex-direction:column;height:100vh}
+header{text-align:center;padding:14px;background:rgba(0,0,0,.6);backdrop-filter:blur(10px)}
+header h1{font-size:1.3rem;background:linear-gradient(90deg,#f0f,#0ff,#ff0);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+header p{font-size:.75rem;color:#889;margin-top:3px}
+.main{flex:1;display:flex;gap:10px;padding:10px;overflow:hidden}
+.chakra-list{width:240px;display:flex;flex-direction:column;gap:6px;overflow-y:auto}
+.chakra-card{background:rgba(10,10,30,.7);border:1px solid rgba(120,120,255,.3);border-radius:10px;padding:8px 10px;cursor:pointer;transition:.3s;position:relative}
+.chakra-card:hover{background:rgba(30,30,70,.8)}
+.chakra-card.active{border-color:#0ff;box-shadow:0 0 15px rgba(0,255,255,.5);background:rgba(0,40,60,.8)}
+.chakra-card .name{font-size:.85rem;font-weight:600}
+.chakra-card .freq{font-size:.7rem;color:#8af}
+.chakra-card .bija{font-size:1.1rem;color:#ff0;font-weight:700;text-shadow:0 0 8px rgba(255,255,0,.5)}
+.chakra-card .stage-num{position:absolute;right:8px;top:8px;font-size:.6rem;color:#556}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+#bijaDisplay{font-size:5rem;font-weight:700;color:#ff0;text-shadow:0 0 30px rgba(255,255,0,.6),0 0 60px rgba(255,200,0,.3);transition:.5s;min-height:6rem;text-align:center}
+#stageInfo{text-align:center;margin-top:10px}
+#stageInfo .chakra-name{font-size:1.6rem;color:#0ff;text-shadow:0 0 10px rgba(0,255,255,.5)}
+#stageInfo .freq-detail{font-size:.9rem;color:#8af;margin-top:4px}
+#stageInfo .intention{font-size:.85rem;color:#aaa;margin-top:8px;max-width:420px;font-style:italic}
+.controls{background:rgba(0,0,0,.7);backdrop-filter:blur(10px);padding:12px;text-align:center}
+.controls button{background:linear-gradient(135deg,#004,#008);border:1px solid #0af;color:#fff;padding:8px 20px;border-radius:8px;cursor:pointer;font-size:.9rem;margin:3px;transition:.2s}
+.controls button:hover{background:linear-gradient(135deg,#008,#00c);box-shadow:0 0 12px rgba(0,150,255,.5)}
+.controls button:disabled{opacity:.4;cursor:not-allowed}
+#progressBar{width:80%;height:4px;background:rgba(255,255,255,.1);border-radius:2px;margin:8px auto;overflow:hidden}
+#progressFill{height:100%;width:0;background:linear-gradient(90deg,#f0f,#0ff,#ff0);transition:width .3s}
+#timer{font-size:.8rem;color:#889;margin-top:3px}
+#headphoneWarn{position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:10;background:rgba(80,0,0,.9);border:1px solid #f44;color:#faa;padding:6px 14px;border-radius:20px;font-size:.75rem;display:none}
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<canvas id="chakraCanvas"></canvas>
+<div id="headphoneWarn">⚠ STEREO HEADPHONES REQUIRED — each ear gets a different frequency</div>
+<div class="ui">
+  <header>
+    <h1>Binaural Chakra Activation</h1>
+    <p>Root → Sacral → Solar Plexus → Heart → Throat → Third Eye → Crown · Chant the Bīja internally</p>
+  </header>
+  <div class="main">
+    <div class="chakra-list" id="chakraList"></div>
+    <div class="center">
+      <div id="bijaDisplay">Om</div>
+      <div id="stageInfo">
+        <div class="chakra-name" id="chakraName">Ready</div>
+        <div class="freq-detail" id="freqDetail">Press play to begin</div>
+        <div class="intention" id="intention"></div>
+      </div>
+    </div>
+  </div>
+  <div class="controls">
+    <button id="playFull">▶ Full Session (21:00)</button>
+    <button id="playStage">▶ Current Stage</button>
+    <button id="pauseBtn" disabled>⏸ Pause</button>
+    <button id="stopBtn" disabled>⏹ Stop</button>
+    <div id="progressBar"><div id="progressFill"></div></div>
+    <div id="timer">00:00 / 00:00</div>
+  </div>
+</div>
+<script>
+const STAGES=[
+{name:"Root",loc:"Base of spine",bija:"Lam",left:396,right:399,beat:3,brain:"Delta",dur:180,int:"I am grounded. I am safe. I stand on the earth.",file:"root_396hz_binaural.wav",color:"#f44"},
+{name:"Sacral",loc:"Lower abdomen",bija:"Vam",left:417,right:423,beat:6,brain:"Theta",dur:180,int:"Water flows. I create. I change. I am fluid.",file:"sacral_417hz_binaural.wav",color:"#f80"},
+{name:"Solar Plexus",loc:"Upper abdomen",bija:"Ram",left:528,right:538,beat:10,brain:"Alpha",dur:180,int:"Fire burns clear. One signal. I am coherent. I transform.",file:"solar_plexus_528hz_binaural.wav",color:"#ff0"},
+{name:"Heart",loc:"Chest",bija:"Yam",left:639,right:649,beat:10,brain:"Alpha",dur:180,int:"Air moves. Heart opens. I connect. I am whole.",file:"heart_639hz_binaural.wav",color:"#0f0"},
+{name:"Throat",loc:"Throat",bija:"Ham",left:741,right:755,beat:14,brain:"Beta",dur:120,int:"Ether speaks. Truth is spoken. I express clearly.",file:"throat_741hz_binaural.wav",color:"#0ff"},
+{name:"Third Eye",loc:"Brow",bija:"Om",left:852,right:892,beat:40,brain:"Gamma",dur:240,int:"Mind opens. The Eye is whole. I see with the restored Eye.",file:"third_eye_852hz_binaural.wav",color:"#a0f"},
+{name:"Crown",loc:"Top of head",bija:"Om",left:963,right:1003,beat:40,brain:"Gamma",dur:180,int:"All sounds return to one. Unity. I am integrated.",file:"crown_963hz_binaural.wav",color:"#f0f"}
+];
+const BASE="/meditation-app/outputs/audio/binaural/";
+let currentStage=-1,playing=false,fullMode=false,audio=null,startTime=0,paused=false;
+
+// Build chakra list
+const list=document.getElementById("chakraList");
+STAGES.forEach((s,i)=>{
+  const c=document.createElement("div");c.className="chakra-card";c.dataset.idx=i;
+  c.innerHTML=`<div class="stage-num">${i+1}</div><div class="bija">${s.bija}</div><div class="name">${s.name}</div><div class="freq">L ${s.left} / R ${s.right} Hz · ${s.brain}</div>`;
+  c.onclick=()=>{if(!fullMode)selectStage(i);};list.appendChild(c);
+});
+
+function selectStage(i){
+  currentStage=i;const s=STAGES[i];
+  document.querySelectorAll(".chakra-card").forEach((c,idx)=>c.classList.toggle("active",idx===i));
+  document.getElementById("bijaDisplay").textContent=s.bija;
+  document.getElementById("bijaDisplay").style.color=s.color;
+  document.getElementById("bijaDisplay").style.textShadow=`0 0 30px ${s.color}99,0 0 60px ${s.color}44`;
+  document.getElementById("chakraName").textContent=s.name+" — "+s.loc;
+  document.getElementById("freqDetail").textContent=`Left ${s.left} Hz · Right ${s.right} Hz · Beat ${s.beat} Hz (${s.brain}) · ${Math.floor(s.dur/60)}:${String(s.dur%60).padStart(2,"0")}`;
+  document.getElementById("intention").textContent='"'+s.int+'"';
+}
+
+function fmt(t){return String(Math.floor(t/60)).padStart(2,"0")+":"+String(Math.floor(t%60)).padStart(2,"0");}
+
+function playStage(i){
+  stopAll();currentStage=i;const s=STAGES[i];
+  audio=new Audio(BASE+s.file);audio.loop=false;
+  audio.onended=()=>{if(fullMode&&currentStage<STAGES.length-1){currentStage++;playStage(currentStage);}else{stopAll();}};
+  audio.play();playing=true;paused=false;
+  document.getElementById("pauseBtn").disabled=false;document.getElementById("stopBtn").disabled=false;
+  document.getElementById("headphoneWarn").style.display="block";
+  startTime=Date.now();selectStage(i);tick();
+}
+
+function playFull(){fullMode=true;playStage(0);}
+function pause(){if(audio){paused=!paused;if(paused)audio.pause();else audio.play();document.getElementById("pauseBtn").textContent=paused?"▶ Resume":"⏸ Pause";}}
+function stopAll(){if(audio){audio.pause();audio=null;}playing=false;paused=false;fullMode=false;document.getElementById("pauseBtn").disabled=true;document.getElementById("stopBtn").disabled=true;document.getElementById("progressFill").style.width="0%";}
+function tick(){
+  if(!playing||paused){requestAnimationFrame(tick);return;}
+  const s=STAGES[currentStage];const elapsed=(Date.now()-startTime)/1000;
+  const pct=Math.min(100,(elapsed/s.dur)*100);
+  document.getElementById("progressFill").style.width=pct+"%";
+  document.getElementById("timer").textContent=fmt(Math.min(elapsed,s.dur))+" / "+fmt(s.dur);
+  if(pct<100)requestAnimationFrame(tick);
+}
+
+document.getElementById("playFull").onclick=playFull;
+document.getElementById("playStage").onclick=()=>{if(currentStage>=0)playStage(currentStage);else playStage(0);};
+document.getElementById("pauseBtn").onclick=pause;
+document.getElementById("stopBtn").onclick=()=>{stopAll();selectStage(-1);document.getElementById("bijaDisplay").textContent="Om";document.getElementById("chakraName").textContent="Ready";document.getElementById("freqDetail").textContent="Press play to begin";document.getElementById("intention").textContent="";};
+
+// Starfield
+const sc=document.getElementById("stars"),sx=sc.getContext("2d");
+function resize(){sc.width=innerWidth;sc.height=innerHeight;}resize();addEventListener("resize",resize);
+const stars=Array.from({length:300},()=>({x:Math.random()*sc.width,y:Math.random()*sc.height,r:Math.random()*1.5,tw:Math.random()*Math.PI*2}));
+function drawStars(t){sx.fillStyle="#000";sx.fillRect(0,0,sc.width,sc.height);stars.forEach(s=>{s.tw+=.02;const a=.3+Math.abs(Math.sin(s.tw))*.7;sx.fillStyle=`rgba(255,255,255,${a})`;sx.beginPath();sx.arc(s.x,s.y,s.r,0,7);sx.fill();});requestAnimationFrame(drawStars);}drawStars(0);
+
+// Chakra canvas — glowing orb that pulses with active stage
+const cc=document.getElementById("chakraCanvas"),cx=cc.getContext("2d");
+function resizeC(){cc.width=innerWidth;cc.height=innerHeight;}resizeC();addEventListener("resize",resizeC);
+function drawChakra(t){
+  cx.clearRect(0,0,cc.width,cc.height);
+  if(currentStage>=0){
+    const s=STAGES[currentStage];const cxp=cc.width/2,cyp=cc.height/2;
+    const pulse=1+Math.sin(t*.003)*.15;
+    const r=80*pulse;
+    const g=cx.createRadialGradient(cxp,cyp,0,cxp,cyp,r*2.5);
+    g.addColorStop(0,s.color+"88");g.addColorStop(.5,s.color+"22");g.addColorStop(1,"transparent");
+    cx.fillStyle=g;cx.beginPath();cx.arc(cxp,cyp,r*2.5,0,7);cx.fill();
+    // rotating rings
+    for(let i=0;i<3;i++){cx.strokeStyle=s.color+"44";cx.lineWidth=1.5;cx.beginPath();cx.arc(cxp,cyp,r*(1.2+i*.3),t*.001*(i+1),t*.001*(i+1)+Math.PI*1.5);cx.stroke();}
+  }
+  requestAnimationFrame(drawChakra);
+}drawChakra(0);
+</script>
+</body>
+</html>

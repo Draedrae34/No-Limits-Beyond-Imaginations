@@ -11,9 +11,10 @@ import os
 from pathlib import Path
 
 try:
-    from http.server import HTTPServer, SimpleHTTPRequestHandler
+    from http.server import HTTPServer, SimpleHTTPRequestHandler, ThreadingHTTPServer
 except ImportError:
     from BaseHTTPServer import HTTPServer, SimpleHTTPRequestHandler
+    ThreadingHTTPServer = HTTPServer
 
 # server.py is at meditation-app/src/web/server.py
 # parent = web/, parent.parent = src/, parent.parent.parent = meditation-app/
@@ -43,7 +44,9 @@ class MeditationHandler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
         super().end_headers()
 
     def do_GET(self):
@@ -86,7 +89,7 @@ if __name__ == "__main__":
     print(f"Output dir: {OUTPUT_DIR}")
     print(f"Master manifest: {MANIFEST_PATH}")
     print(f"Player: http://{bind_addr}:{PORT}/src/web/player.html")
-    server = HTTPServer((bind_addr, PORT), MeditationHandler)
+    server = ThreadingHTTPServer((bind_addr, PORT), MeditationHandler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

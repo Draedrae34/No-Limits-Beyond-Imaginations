@@ -29,7 +29,7 @@
     </div>
     <div id="seed"></div>
     <div id="chakra-indicator"></div>
-    <div id="controls">
+    <div id="controls" style="display:none">
         <button class="btn" data-chakra="base">🔴 Base</button>
         <button class="btn" data-chakra="root">🟠 Root</button>
         <button class="btn" data-chakra="sacral">🟡 Sacral</button>
@@ -42,27 +42,75 @@
         <button class="btn" id="journeyBtn">🌀 9 Chakra Journey</button>
     </div>
 
-    <script type="importmap">
-    {
-        "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-        }
-    }
+    <!-- Kept local so the meditation world opens without a network dependency. -->
+    <script src="/src/web/public/vendor/three-r128/three.min.js"></script>
+    <script src="/src/web/public/vendor/three-r128/EffectComposer.js"></script>
+    <script src="/src/web/public/vendor/three-r128/RenderPass.js"></script>
+    <script src="/src/web/public/vendor/three-r128/ShaderPass.js"></script>
+    <script src="/src/web/public/vendor/three-r128/CopyShader.js"></script>
+    <script src="/src/web/public/vendor/three-r128/LuminosityHighPassShader.js"></script>
+    <script src="/src/web/public/vendor/three-r128/UnrealBloomPass.js"></script>
+    <script src="/src/web/public/vendor/three-r128/AfterimagePass.js"></script>
+    <script src="/src/web/public/vendor/three-r128/AfterimageShader.js"></script>
+
+    <script>
+        // Defensive boot: never trust script timing. Resolve THREE from local build,
+        // fall back to CDN, and only then start the engine.
+        (function () {
+            function resolvePassClasses() {
+                window.EffectComposer = window.EffectComposer || THREE.EffectComposer;
+                window.RenderPass = window.RenderPass || THREE.RenderPass;
+                window.UnrealBloomPass = window.UnrealBloomPass || THREE.UnrealBloomPass;
+                window.ShaderPass = window.ShaderPass || THREE.ShaderPass;
+                window.AfterimagePass = window.AfterimagePass || THREE.AfterimagePass;
+            }
+            function bootOrQueue() {
+                if (typeof THREE === 'undefined') {
+                    // Local vendor failed — pull from CDN as last resort
+                    var s = document.createElement('script');
+                    s.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';
+                    s.onload = function () { startEngine(); };
+                    s.onerror = function () {
+                        var fps = document.getElementById('fps');
+                        if (fps) fps.textContent = 'Renderer failed to load';
+                    };
+                    document.head.appendChild(s);
+                    return;
+                }
+                startEngine();
+            }
+            function startEngine() {
+                if (window.__ssEngineBooted) return;
+                window.__ssEngineBooted = true;
+                resolvePassClasses();
+                var evt = new CustomEvent('ss-engine-ready');
+                document.dispatchEvent(evt);
+            }
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', bootOrQueue);
+            } else {
+                bootOrQueue();
+            }
+        })();
     </script>
 
-    <script type="module">
-        import * as THREE from 'three';
-        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-        import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+    <script>
+        // Main engine — runs when the bootstrapper signals readiness.
+        (function engineMain() {
+            function run() {
 
         // ============ CONFIGURATION ============
         const urlParams = new URLSearchParams(window.location.search);
+        // When embedded in the player, hide all debugging UI — the session owns the screen.
+        const EMBEDDED = window.self !== window.top;
+        if (EMBEDDED) {
+            const style = document.createElement('style');
+            style.textContent = '#controls, #seed, #ui, #chakra-indicator { display: none !important; }';
+            document.head.appendChild(style);
+        }
         const CONFIG = {
             seed: parseFloat(urlParams.get('seed')) || Math.random() * 10000,
-            frequency: parseInt(urlParams.get('freq')) || 528,
+            frequency: parseInt(urlParams.get('freq')) || 0,
             chakra: urlParams.get('chakra') || 'heart',
             journey: urlParams.get('journey') === 'true',
             duration: parseInt(urlParams.get('duration')) || 600 // 10 minutes default
@@ -82,6 +130,7 @@
         };
 
         const CHAKRA_ORDER = ['base', 'root', 'sacral', 'solar_plexus', 'heart', 'throat', 'third_eye', 'crown', 'healing'];
+        if (!CONFIG.frequency) CONFIG.frequency = (CHAKRAS[CONFIG.chakra] || CHAKRAS.heart).frequency;
 
         // ============ SETUP ============
         const canvas = document.getElementById('canvas');
@@ -90,7 +139,7 @@
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.4;
-        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.outputEncoding = THREE.sRGBEncoding;
 
         const scene = new THREE.Scene();
         scene.fog = new THREE.FogExp2(0x000000, 0.0008);
@@ -100,8 +149,40 @@
         // Post-processing
         const composer = new EffectComposer(renderer);
         composer.addPass(new RenderPass(scene, camera));
-        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.8, 0.6, 0.7);
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 2.0, 0.55, 0.55);
         composer.addPass(bloomPass);
+
+        // Tracers: afterimage pass — every moving light leaves a fading luminous trail
+        const afterimagePass = new AfterimagePass(0.82);
+        composer.addPass(afterimagePass);
+
+        // Color richness: saturation + vibrance lift so the worlds feel vivid, not pastel
+        const colorShader = {
+            uniforms: {
+                tDiffuse: { value: null },
+                saturation: { value: 1.45 },
+                vibrance: { value: 0.35 }
+            },
+            vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+            fragmentShader: `
+                varying vec2 vUv;
+                uniform sampler2D tDiffuse;
+                uniform float saturation;
+                uniform float vibrance;
+                void main() {
+                    vec4 tex = texture2D(tDiffuse, vUv);
+                    float luma = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
+                    // saturation boost
+                    vec3 color = mix(vec3(luma), tex.rgb, saturation);
+                    // vibrance: boost low-saturation pixels more (keeps highlights clean)
+                    float sat = max(max(color.r, color.g), color.b) - min(min(color.r, color.g), color.b);
+                    color = mix(vec3(luma), color, 1.0 + vibrance * (1.0 - sat));
+                    gl_FragColor = vec4(color, tex.a);
+                }
+            `
+        };
+        const colorPass = new ShaderPass(colorShader);
+        composer.addPass(colorPass);
 
         // Chromatic aberration + film grain shader
         const postShader = {
@@ -155,28 +236,36 @@
         function getChakraColor(chakraKey, offset = 0) {
             const chakra = CHAKRAS[chakraKey] || CHAKRAS.heart;
             const color = new THREE.Color(chakra.color);
-            // Add some variation based on seed
+            // Boost saturation & brightness for a vivid, colorful look
             const hsl = {};
             color.getHSL(hsl);
+            hsl.s = Math.min(1, hsl.s * 1.35 + 0.1);
+            hsl.l = Math.min(0.72, hsl.l * 1.15 + 0.04);
             hsl.h = (hsl.h + offset + CONFIG.seed * 0.0001) % 1;
             color.setHSL(hsl.h, hsl.s, hsl.l);
             return color;
         }
 
         function getChakraPalette(chakraKey) {
-            const base = getChakraColor(chakraKey);
-            const mid = getChakraColor(chakraKey, 0.1);
-            const outer = getChakraColor(chakraKey, 0.2);
-            const accent = getChakraColor(chakraKey, 0.5);
-            return { base, mid, outer, accent };
+            // Family palette: keep the chakra's identity, add analogous neighbours for richness
+            const base = getChakraColor(chakraKey, 0);
+            const mid = getChakraColor(chakraKey, 0.05);
+            const outer = getChakraColor(chakraKey, 0.1);
+            const accent = getChakraColor(chakraKey, 0.22);
+            const spark = getChakraColor(chakraKey, 0.5); // rare complementary pop
+            return { base, mid, outer, accent, spark };
         }
 
         // ============ SCENE MANAGEMENT ============
         let currentSceneIndex = 0;
         let sceneObjects = [];
+        let sceneRefs = {};
         let uniforms = { time: { value: 0 } };
         let time = 0;
         let mouseX = 0, mouseY = 0;
+        let audioLevel = 0;      // smoothed 0..1 drive from the binaural audio
+        let audioBass = 0;       // low-frequency component
+        let audioMsgSeen = 0;    // timestamp of last audio message
 
         function clearScene() {
             sceneObjects.forEach(obj => {
@@ -188,88 +277,80 @@
                 }
             });
             sceneObjects = [];
+            sceneRefs = {};
         }
 
-        // ---------- SCENE 0: Nebula Genesis ----------
-        function createNebulaGenesis() {
+        // ---------- SCENE 0: Deep Earth Core (174Hz Base) ----------
+        // Slowest world: molten nested shells breathing at the pace of 174Hz — safety, foundation, stillness.
+        function createBaseCore() {
             const group = new THREE.Group();
-            const count = 10000;
+            const palette = getChakraPalette(currentChakra);
+            const coreGeo = new THREE.SphereGeometry(1.1, 48, 48);
+            const coreMat = new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time, color: { value: palette.accent } },
+                vertexShader: `varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+                fragmentShader: `varying vec3 vN; uniform float time; uniform vec3 color;
+                void main(){
+                    float fres = pow(1.0 - abs(dot(vN, vec3(0.0,0.0,1.0))), 1.5);
+                    float pulse = 0.75 + 0.25 * sin(time * 0.29);
+                    gl_FragColor = vec4(color * (0.35 + fres * 1.6) * pulse, 1.0);
+                }`
+            });
+            const core = new THREE.Mesh(coreGeo, coreMat);
+            group.add(core); sceneObjects.push(core);
+            const shells = [];
+            for (let i = 0; i < 4; i++) {
+                const geo = new THREE.IcosahedronGeometry(1.8 + i * 1.1, 2);
+                const mat = new THREE.MeshBasicMaterial({ color: i % 2 ? palette.base : palette.mid, wireframe: true, transparent: true, opacity: 0.35 - i * 0.06 });
+                const shell = new THREE.Mesh(geo, mat);
+                shell.userData.spin = (i % 2 ? 1 : -1) * (0.02 + i * 0.008);
+                shells.push(shell);
+                group.add(shell); sceneObjects.push(shell);
+            }
+            sceneRefs.shells = shells;
+            const count = 4000;
             const positions = new Float32Array(count * 3);
             const colors = new Float32Array(count * 3);
             const sizes = new Float32Array(count);
-            const randoms = new Float32Array(count);
-
-            const palette = getChakraPalette(currentChakra);
-            
+            const seeds = new Float32Array(count);
             for (let i = 0; i < count; i++) {
-                const theta = random.next() * Math.PI * 2;
-                const phi = Math.acos(2 * random.next() - 1);
-                const radius = random.range(1, 15);
-                positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-                positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-                positions[i * 3 + 2] = radius * Math.cos(phi);
-                
-                const colorChoice = random.next();
-                let c;
-                if (colorChoice < 0.33) c = palette.base;
-                else if (colorChoice < 0.66) c = palette.mid;
-                else c = palette.accent;
-                
-                colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
-                sizes[i] = random.range(0.02, 0.15);
-                randoms[i] = random.next();
+                positions[i*3] = random.range(-12, 12);
+                positions[i*3+1] = random.range(-9, 9);
+                positions[i*3+2] = random.range(-12, 12);
+                const c = random.next() < 0.5 ? palette.base : palette.accent;
+                colors[i*3] = c.r; colors[i*3+1] = c.g; colors[i*3+2] = c.b;
+                sizes[i] = random.range(0.02, 0.09);
+                seeds[i] = random.next();
             }
-
             const geo = new THREE.BufferGeometry();
             geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
             geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
             geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
-            geo.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 1));
-
-            const mat = new THREE.ShaderMaterial({
-                uniforms: { time: uniforms.time, palette: { value: [palette.base, palette.mid, palette.accent] } },
-                vertexShader: `
-                    attribute float size;
-                    attribute float aRandom;
-                    varying vec3 vColor;
-                    varying float vAlpha;
-                    uniform float time;
-                    void main() {
-                        vColor = color;
-                        vec3 pos = position;
-                        float wave = sin(time * 0.5 + aRandom * 10.0) * 0.3;
-                        pos += normalize(pos) * wave;
-                        vAlpha = 0.6 + 0.4 * sin(time + aRandom * 6.28);
-                        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-                        gl_PointSize = size * (280.0 / -mv.z);
-                        gl_Position = projectionMatrix * mv;
-                    }
-                `,
-                fragmentShader: `
-                    varying vec3 vColor;
-                    varying float vAlpha;
-                    void main() {
-                        float d = length(gl_PointCoord - 0.5);
-                        if (d > 0.5) discard;
-                        float a = smoothstep(0.5, 0.0, d) * vAlpha * 0.7;
-                        gl_FragColor = vec4(vColor, a);
-                    }
-                `,
-                transparent: true,
-                vertexColors: true,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false
+            geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+            const dustMat = new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time },
+                vertexShader: `attribute float size; attribute float aSeed; varying vec3 vColor; uniform float time;
+                void main(){
+                    vColor = color;
+                    vec3 pos = position;
+                    pos.y = mod(pos.y - time * (0.15 + aSeed * 0.25) + 9.0, 18.0) - 9.0;
+                    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+                    gl_PointSize = size * (240.0 / -mv.z);
+                    gl_Position = projectionMatrix * mv;
+                }`,
+                fragmentShader: `varying vec3 vColor; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vColor, smoothstep(0.5, 0.0, d) * 0.5); }`,
+                transparent: true, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false
             });
-
-            const particles = new THREE.Points(geo, mat);
-            group.add(particles);
+            const dust = new THREE.Points(geo, dustMat);
+            group.add(dust);
             scene.add(group);
             sceneObjects.push(group);
-            return { group, particles, material: mat };
+            return { group, core, shells, dust };
         }
 
-        // ---------- SCENE 1: Accretion Vortex ----------
-        function createAccretionVortex() {
+        // ---------- SCENE 1: Gravity Well (396Hz Root) ----------
+        // The pull of the earth: an event horizon everything grounds into.
+        function createGravityWell() {
             const group = new THREE.Group();
             const count = 8000;
             const positions = new Float32Array(count * 3);
@@ -285,7 +366,7 @@
                 positions[i * 3] = Math.cos(angle) * radius;
                 positions[i * 3 + 1] = height;
                 positions[i * 3 + 2] = Math.sin(angle) * radius;
-                
+
                 const palette = getChakraPalette(currentChakra);
                 const t = radius / 8;
                 const c = new THREE.Color().lerpColors(palette.accent, palette.base, t);
@@ -361,255 +442,49 @@
             return { group, particles, material: mat };
         }
 
-        // ---------- SCENE 2: Morphing Mandala ----------
-        function createMorphingMandala() {
+        // ---------- SCENE 2: Liquid Currents (417Hz Sacral) ----------
+        // Creativity as moving water: five flowing ribbons, never repeating the same shape twice.
+        function createLiquidCurrents() {
             const group = new THREE.Group();
-            const rings = 15;
-            const segments = 180;
             const palette = getChakraPalette(currentChakra);
-
-            for (let r = 0; r < rings; r++) {
-                const baseRadius = 1 + r * 0.6;
-                const points = [];
-                for (let i = 0; i <= segments; i++) {
-                    const angle = (i / segments) * Math.PI * 2;
-                    const wobble = Math.sin(angle * (r + 2) * 3 + random.next() * 20) * 0.3;
-                    const r2 = baseRadius + wobble;
-                    points.push(new THREE.Vector3(Math.cos(angle) * r2, Math.sin(angle) * r2, 0));
+            const ribbons = 5;
+            const perRibbon = 1400;
+            const count = ribbons * perRibbon;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const ribbonIds = new Float32Array(count);
+            for (let r = 0; r < ribbons; r++) {
+                const yOffset = (r - (ribbons - 1) / 2) * 1.2;
+                for (let j = 0; j < perRibbon; j++) {
+                    const i = r * perRibbon + j;
+                    const t = j / perRibbon;
+                    positions[i * 3] = (t - 0.5) * 28;
+                    positions[i * 3 + 1] = yOffset;
+                    positions[i * 3 + 2] = 0;
+                    const c = new THREE.Color().lerpColors(palette.base, palette.accent, (t + r * 0.2) % 1);
+                    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+                    sizes[i] = random.range(0.03, 0.1);
+                    ribbonIds[i] = r;
                 }
-                const geo = new THREE.BufferGeometry().setFromPoints(points);
-                const hue = (r / rings + CONFIG.seed * 0.0002) % 1;
-                const color = new THREE.Color().setHSL(hue, 0.9, 0.6);
-                const mat = new THREE.LineBasicMaterial({
-                    color: color,
-                    transparent: true,
-                    opacity: 0.4 + r * 0.03,
-                    blending: THREE.AdditiveBlending
-                });
-                const ring = new THREE.Line(geo, mat);
-                ring.rotation.z = r * 0.1;
-                group.add(ring);
-                sceneObjects.push(ring);
             }
-
-            // Flower of life centers
-            const centers = [[0,0],[1,0],[0.5,0.866],[-0.5,0.866],[-1,0],[-0.5,-0.866],[0.5,-0.866]];
-            centers.forEach((pos, i) => {
-                const geo = new THREE.RingGeometry(0.45, 0.48, 64);
-                const mat = new THREE.MeshBasicMaterial({
-                    color: palette.accent,
-                    transparent: true,
-                    opacity: 0.4,
-                    side: THREE.DoubleSide,
-                    blending: THREE.AdditiveBlending
-                });
-                const mesh = new THREE.Mesh(geo, mat);
-                mesh.position.set(pos[0] * 0.85, pos[1] * 0.85, 0);
-                group.add(mesh);
-                sceneObjects.push(mesh);
-            });
-
-            scene.add(group);
-            sceneObjects.push(group);
-            return { group };
-        }
-
-        // ---------- SCENE 3: Particle Genesis ----------
-        function createParticleGenesis() {
-            const group = new THREE.Group();
-            const count = 15000;
-            const positions = new Float32Array(count * 3);
-            const colors = new Float32Array(count * 3);
-            const sizes = new Float32Array(count);
-            const randoms = new Float32Array(count);
-
-            const palette = getChakraPalette(currentChakra);
-
-            for (let i = 0; i < count; i++) {
-                const theta = random.next() * Math.PI * 2;
-                const phi = Math.acos(2 * random.next() - 1);
-                const radius = random.range(0.5, 20);
-                positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-                positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-                positions[i * 3 + 2] = radius * Math.cos(phi);
-                
-                const colorChoice = random.next();
-                let c;
-                if (colorChoice < 0.25) c = palette.base;
-                else if (colorChoice < 0.5) c = palette.mid;
-                else if (colorChoice < 0.75) c = palette.accent;
-                else c = palette.outer;
-                
-                colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
-                sizes[i] = random.range(0.01, 0.08);
-                randoms[i] = random.next();
-            }
-
             const geo = new THREE.BufferGeometry();
             geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
             geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
             geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
-            geo.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 1));
-
+            geo.setAttribute('aRibbon', new THREE.BufferAttribute(ribbonIds, 1));
             const mat = new THREE.ShaderMaterial({
                 uniforms: { time: uniforms.time },
                 vertexShader: `
                     attribute float size;
-                    attribute float aRandom;
+                    attribute float aRibbon;
                     varying vec3 vColor;
-                    varying float vAlpha;
                     uniform float time;
                     void main() {
                         vColor = color;
                         vec3 pos = position;
-                        float pulse = sin(time * 2.0 + aRandom * 12.0) * 0.5 + 0.5;
-                        pos *= 1.0 + pulse * 0.15;
-                        vAlpha = 0.4 + pulse * 0.6;
-                        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-                        gl_PointSize = size * (300.0 / -mv.z) * (0.8 + pulse * 0.4);
-                        gl_Position = projectionMatrix * mv;
-                    }
-                `,
-                fragmentShader: `
-                    varying vec3 vColor;
-                    varying float vAlpha;
-                    void main() {
-                        float d = length(gl_PointCoord - 0.5);
-                        if (d > 0.5) discard;
-                        float a = smoothstep(0.5, 0.0, d) * vAlpha * 0.75;
-                        gl_FragColor = vec4(vColor, a);
-                    }
-                `,
-                transparent: true,
-                vertexColors: true,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false
-            });
-
-            const particles = new THREE.Points(geo, mat);
-            group.add(particles);
-            scene.add(group);
-            sceneObjects.push(group);
-            return { group, particles, material: mat };
-        }
-
-        // ---------- SCENE 4: Torus Field ----------
-        function createTorusField() {
-            const group = new THREE.Group();
-            const torusCount = 12;
-            const palette = getChakraPalette(currentChakra);
-
-            for (let i = 0; i < torusCount; i++) {
-                const radius = 1.5 + i * 0.8;
-                const tube = 0.03 + i * 0.012;
-                const geo = new THREE.TorusGeometry(radius, tube, 32, 250);
-                const hue = (i / torusCount + CONFIG.seed * 0.0002) % 1;
-                const color = new THREE.Color().setHSL(hue, 0.9, 0.55);
-                const mat = new THREE.MeshBasicMaterial({
-                    color: color,
-                    transparent: true,
-                    opacity: 0.5,
-                    blending: THREE.AdditiveBlending
-                });
-                const torus = new THREE.Mesh(geo, mat);
-                torus.rotation.x = random.next() * Math.PI;
-                torus.rotation.y = random.next() * Math.PI;
-                torus.userData.rotSpeed = { x: random.range(-0.005, 0.005), y: random.range(-0.005, 0.005) };
-                group.add(torus);
-                sceneObjects.push(torus);
-            }
-
-            scene.add(group);
-            sceneObjects.push(group);
-            return { group };
-        }
-
-        // ---------- SCENE 5: Frequency Current ----------
-        function createFrequencyCurrent() {
-            const group = new THREE.Group();
-            const bars = 180;
-            const barGroup = new THREE.Group();
-            const palette = getChakraPalette(currentChakra);
-
-            for (let i = 0; i < bars; i++) {
-                const geo = new THREE.BoxGeometry(0.06, 1, 0.06);
-                const hue = (i / bars);
-                const color = new THREE.Color().setHSL(hue, 0.85, 0.5);
-                const mat = new THREE.MeshBasicMaterial({
-                    color: color,
-                    transparent: true,
-                    opacity: 0.7,
-                    blending: THREE.AdditiveBlending
-                });
-                const bar = new THREE.Mesh(geo, mat);
-                const angle = (i / bars) * Math.PI * 2;
-                const radius = 3;
-                bar.position.x = Math.cos(angle) * radius;
-                bar.position.z = Math.sin(angle) * radius;
-                bar.rotation.y = -angle;
-                bar.userData.baseY = 0;
-                bar.userData.index = i;
-                barGroup.add(bar);
-                sceneObjects.push(bar);
-            }
-
-            group.add(barGroup);
-            scene.add(group);
-            sceneObjects.push(group);
-            return { group, barGroup };
-        }
-
-        // ---------- SCENE 6: Ambient Flow ----------
-        function createAmbientFlow() {
-            const group = new THREE.Group();
-            const count = 12000;
-            const positions = new Float32Array(count * 3);
-            const colors = new Float32Array(count * 3);
-            const sizes = new Float32Array(count);
-            const randoms = new Float32Array(count);
-            const palette = getChakraPalette(currentChakra);
-
-            for (let i = 0; i < count; i++) {
-                const theta = random.next() * Math.PI * 2;
-                const phi = Math.acos(2 * random.next() - 1);
-                const radius = random.range(1.5, 18);
-                positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-                positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-                positions[i * 3 + 2] = radius * Math.cos(phi);
-
-                const colorChoice = random.next();
-                let c;
-                if (colorChoice < 0.4) c = palette.base;
-                else if (colorChoice < 0.75) c = palette.mid;
-                else c = palette.accent;
-
-                colors[i * 3] = c.r;
-                colors[i * 3 + 1] = c.g;
-                colors[i * 3 + 2] = c.b;
-                sizes[i] = random.range(0.03, 0.18);
-                randoms[i] = random.next();
-            }
-
-            const geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-            geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
-            geo.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 1));
-
-            const mat = new THREE.ShaderMaterial({
-                uniforms: { time: uniforms.time },
-                vertexShader: `
-                    attribute float size;
-                    attribute float aRandom;
-                    varying vec3 vColor;
-                    varying float vAlpha;
-                    uniform float time;
-                    void main() {
-                        vColor = color;
-                        vec3 pos = position;
-                        float wave = sin(time * 0.35 + aRandom * 8.0) * 0.35;
-                        pos += normalize(pos) * wave;
-                        vAlpha = 0.45 + 0.35 * sin(time * 0.7 + aRandom * 6.28);
+                        pos.y += sin(pos.x * 0.55 + time * 1.15 + aRibbon * 1.9) * 0.8;
+                        pos.z += sin(pos.x * 0.4 + time * 0.85 + aRibbon * 2.4) * 1.2;
                         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
                         gl_PointSize = size * (260.0 / -mv.z);
                         gl_Position = projectionMatrix * mv;
@@ -617,12 +492,10 @@
                 `,
                 fragmentShader: `
                     varying vec3 vColor;
-                    varying float vAlpha;
                     void main() {
                         float d = length(gl_PointCoord - 0.5);
                         if (d > 0.5) discard;
-                        float a = smoothstep(0.5, 0.0, d) * vAlpha * 0.65;
-                        gl_FragColor = vec4(vColor, a);
+                        gl_FragColor = vec4(vColor, smoothstep(0.5, 0.0, d) * 0.6);
                     }
                 `,
                 transparent: true,
@@ -630,76 +503,390 @@
                 blending: THREE.AdditiveBlending,
                 depthWrite: false
             });
-
-            const particles = new THREE.Points(geo, mat);
-            group.add(particles);
+            const stream = new THREE.Points(geo, mat);
+            group.add(stream);
             scene.add(group);
             sceneObjects.push(group);
-            return { group, particles, material: mat };
+            return { group, stream };
         }
 
-        // ---------- SCENE 7: Soft Mandala ----------
-        function createSoftMandala() {
+        // ---------- SCENE 3: Solar Core (528Hz Solar Plexus) ----------
+        // Transformation fire: a turbulent sun with flare spikes and a slow corona.
+        function createSolarCore() {
             const group = new THREE.Group();
-            const rings = 10;
-            const segments = 220;
             const palette = getChakraPalette(currentChakra);
-
-            for (let r = 0; r < rings; r++) {
-                const baseRadius = 1.2 + r * 0.55;
-                const points = [];
-                for (let i = 0; i <= segments; i++) {
-                    const angle = (i / segments) * Math.PI * 2;
-                    const wobble = Math.sin(angle * (r + 2) * 2 + random.next() * 18) * 0.22;
-                    const r2 = baseRadius + wobble;
-                    points.push(new THREE.Vector3(Math.cos(angle) * r2, Math.sin(angle) * r2, 0));
-                }
-                const geo = new THREE.BufferGeometry().setFromPoints(points);
-                const hue = (r / rings + CONFIG.seed * 0.0002) % 1;
-                const color = new THREE.Color().setHSL(hue, 0.75, 0.55);
-                const mat = new THREE.LineBasicMaterial({
-                    color: color,
-                    transparent: true,
-                    opacity: 0.25 + r * 0.025,
-                    blending: THREE.AdditiveBlending
-                });
-                const ring = new THREE.Line(geo, mat);
-                ring.rotation.z = r * 0.08;
-                group.add(ring);
-                sceneObjects.push(ring);
-            }
-
-            const centers = [[0,0],[1,0],[0.5,0.866],[-0.5,0.866],[-1,0],[-0.5,-0.866],[0.5,-0.866]];
-            centers.forEach((pos, i) => {
-                const geo = new THREE.RingGeometry(0.4, 0.43, 64);
-                const mat = new THREE.MeshBasicMaterial({
-                    color: palette.accent,
-                    transparent: true,
-                    opacity: 0.3,
-                    side: THREE.DoubleSide,
-                    blending: THREE.AdditiveBlending
-                });
-                const mesh = new THREE.Mesh(geo, mat);
-                mesh.position.set(pos[0] * 0.8, pos[1] * 0.8, 0);
-                group.add(mesh);
-                sceneObjects.push(mesh);
+            const sunGeo = new THREE.SphereGeometry(1.5, 64, 64);
+            const sunMat = new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time, c1: { value: palette.mid }, c2: { value: palette.accent } },
+                vertexShader: `varying vec2 vUv; varying vec3 vN; void main() { vUv = uv; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `
+                    varying vec2 vUv; varying vec3 vN; uniform float time; uniform vec3 c1; uniform vec3 c2;
+                    void main() {
+                        float n = sin(vUv.x * 42.0 + time * 1.6) * sin(vUv.y * 36.0 - time * 1.1);
+                        float fres = pow(1.0 - abs(dot(vN, vec3(0.0, 0.0, 1.0))), 2.0);
+                        vec3 col = mix(c1, c2, 0.5 + 0.5 * n) * (0.85 + fres * 1.8);
+                        gl_FragColor = vec4(col, 1.0);
+                    }
+                `
             });
-
+            const sun = new THREE.Mesh(sunGeo, sunMat);
+            group.add(sun); sceneObjects.push(sun); sceneRefs.sun = sun;
+            const spikeCount = 28;
+            const spikePos = new Float32Array(spikeCount * 2 * 3);
+            for (let i = 0; i < spikeCount; i++) {
+                const theta = (i / spikeCount) * Math.PI * 2 + random.range(-0.1, 0.1);
+                const phi = Math.acos(random.range(-0.4, 0.4));
+                const inner = 1.6, outer = 2.3 + random.next() * 1.2;
+                const dir = new THREE.Vector3(Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta));
+                spikePos[i*6] = dir.x * inner; spikePos[i*6+1] = dir.y * inner; spikePos[i*6+2] = dir.z * inner;
+                spikePos[i*6+3] = dir.x * outer; spikePos[i*6+4] = dir.y * outer; spikePos[i*6+5] = dir.z * outer;
+            }
+            const spikeGeo = new THREE.BufferGeometry();
+            spikeGeo.setAttribute('position', new THREE.BufferAttribute(spikePos, 3));
+            const spikeMat = new THREE.LineBasicMaterial({ color: palette.accent, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending });
+            const spikes = new THREE.LineSegments(spikeGeo, spikeMat);
+            group.add(spikes); sceneObjects.push(spikes); sceneRefs.spikes = spikes;
+            const count = 3500;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const angles = new Float32Array(count);
+            const radii = new Float32Array(count);
+            const heights = new Float32Array(count);
+            for (let i = 0; i < count; i++) {
+                const angle = random.next() * Math.PI * 2;
+                const radius = random.range(1.9, 3.4);
+                const height = random.range(-0.8, 0.8);
+                positions[i*3] = Math.cos(angle) * radius;
+                positions[i*3+1] = height;
+                positions[i*3+2] = Math.sin(angle) * radius;
+                const c = random.next() < 0.6 ? palette.accent : palette.mid;
+                colors[i*3] = c.r; colors[i*3+1] = c.g; colors[i*3+2] = c.b;
+                sizes[i] = random.range(0.02, 0.07);
+                angles[i] = angle; radii[i] = radius; heights[i] = height;
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+            geo.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
+            geo.setAttribute('aRadius', new THREE.BufferAttribute(radii, 1));
+            geo.setAttribute('aHeight', new THREE.BufferAttribute(heights, 1));
+            const coronaMat = new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time },
+                vertexShader: `
+                    attribute float size; attribute float aAngle; attribute float aRadius; attribute float aHeight;
+                    varying vec3 vColor; uniform float time;
+                    void main() {
+                        vColor = color;
+                        float angle = aAngle + time * 0.12;
+                        vec3 pos = vec3(cos(angle) * aRadius, aHeight + sin(time * 0.9 + aRadius * 3.0) * 0.15, sin(angle) * aRadius);
+                        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+                        gl_PointSize = size * (240.0 / -mv.z);
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+                fragmentShader: `varying vec3 vColor; void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vColor, smoothstep(0.5, 0.0, d) * 0.7); }`,
+                transparent: true, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+            const corona = new THREE.Points(geo, coronaMat);
+            group.add(corona);
             scene.add(group);
             sceneObjects.push(group);
-            return { group };
+            return { group, sun, spikes, corona };
+        }
+
+        // ---------- SCENE 4: Twin Heart Orbits (639Hz Heart) ----------
+        // Connection: two hearts orbiting each other, joined by a figure-8 energy exchange.
+        function createHeartOrbits() {
+            const group = new THREE.Group();
+            const palette = getChakraPalette(currentChakra);
+            const orbGeo = new THREE.SphereGeometry(0.95, 48, 48);
+            const orbMat = (c) => new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time, color: { value: c } },
+                vertexShader: `varying vec3 vN; void main() { vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `varying vec3 vN; uniform float time; uniform vec3 color;
+                void main() {
+                    float fres = pow(1.0 - abs(dot(vN, vec3(0.0, 0.0, 1.0))), 1.6);
+                    float pulse = 0.8 + 0.2 * sin(time * 1.06);
+                    gl_FragColor = vec4(color * (0.4 + fres * 2.0) * pulse, 1.0);
+                }`
+            });
+            const orbA = new THREE.Mesh(orbGeo, orbMat(palette.accent));
+            const orbB = new THREE.Mesh(orbGeo.clone(), orbMat(palette.mid));
+            group.add(orbA); group.add(orbB);
+            sceneObjects.push(orbA); sceneObjects.push(orbB);
+            sceneRefs.orbA = orbA; sceneRefs.orbB = orbB;
+            const count = 7000;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const phases = new Float32Array(count);
+            for (let i = 0; i < count; i++) {
+                const c = new THREE.Color().lerpColors(palette.mid, palette.accent, random.next());
+                colors[i*3] = c.r; colors[i*3+1] = c.g; colors[i*3+2] = c.b;
+                sizes[i] = random.range(0.02, 0.06);
+                phases[i] = random.next();
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+            geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+            const mat = new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time },
+                vertexShader: `
+                    attribute float size; attribute float aPhase;
+                    varying vec3 vColor; uniform float time;
+                    void main() {
+                        vColor = color;
+                        float u = aPhase * 6.28318 + time * 0.45;
+                        vec3 pos = vec3(cos(u) * 5.5, sin(u * 2.0) * 0.9, sin(u) * cos(u) * 4.0);
+                        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+                        gl_PointSize = size * (240.0 / -mv.z);
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+                fragmentShader: `varying vec3 vColor; void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vColor, smoothstep(0.5, 0.0, d) * 0.55); }`,
+                transparent: true, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+            const stream = new THREE.Points(geo, mat);
+            group.add(stream);
+            scene.add(group);
+            sceneObjects.push(group);
+            return { group, orbA, orbB, stream };
+        }
+
+        // ---------- SCENE 5: Sonic Rings (741Hz Throat) ----------
+        // Expression as sound made visible: ripples born from a speaking core, expanding outward.
+        function createSonicRings() {
+            const group = new THREE.Group();
+            const palette = getChakraPalette(currentChakra);
+            const coreGeo = new THREE.SphereGeometry(0.8, 48, 48);
+            const coreMat = new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time, color: { value: palette.accent } },
+                vertexShader: `varying vec3 vN; void main() { vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `varying vec3 vN; uniform float time; uniform vec3 color;
+                void main() {
+                    float fres = pow(1.0 - abs(dot(vN, vec3(0.0, 0.0, 1.0))), 1.4);
+                    float voice = 0.75 + 0.25 * sin(time * 1.23);
+                    gl_FragColor = vec4(color * (0.4 + fres * 1.8) * voice, 1.0);
+                }`
+            });
+            const core = new THREE.Mesh(coreGeo, coreMat);
+            group.add(core); sceneObjects.push(core);
+            const rings = [];
+            for (let i = 0; i < 6; i++) {
+                const geo = new THREE.TorusGeometry(1, 0.02 + (i % 3) * 0.008, 16, 160);
+                const mat = new THREE.MeshBasicMaterial({ color: i % 2 ? palette.accent : palette.mid, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+                const ring = new THREE.Mesh(geo, mat);
+                ring.rotation.x = Math.PI / 2 + random.range(-0.25, 0.25);
+                ring.rotation.y = random.range(-0.25, 0.25);
+                ring.userData.offset = i / 6;
+                rings.push(ring);
+                group.add(ring); sceneObjects.push(ring);
+            }
+            sceneRefs.rings = rings;
+            scene.add(group);
+            sceneObjects.push(group);
+            return { group, core, rings };
+        }
+
+        // ---------- SCENE 6: Iris Mandala (852Hz Third Eye) ----------
+        // Inner vision: an iris that slowly turns, striations breathing like focus itself.
+        function createIrisMandala() {
+            const group = new THREE.Group();
+            const palette = getChakraPalette(currentChakra);
+            const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.55, 64), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+            group.add(pupil); sceneObjects.push(pupil);
+            const irisGeo = new THREE.RingGeometry(0.6, 1.5, 128);
+            const irisMat = new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time, color: { value: palette.accent } },
+                vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `varying vec2 vUv; uniform float time; uniform vec3 color;
+                void main() {
+                    vec2 p = vUv - 0.5;
+                    float ang = atan(p.y, p.x);
+                    float stripes = 0.55 + 0.45 * sin(ang * 60.0 + time * 0.4);
+                    gl_FragColor = vec4(color * stripes, 0.85);
+                }`,
+                transparent: true, side: THREE.DoubleSide
+            });
+            const iris = new THREE.Mesh(irisGeo, irisMat);
+            group.add(iris); sceneObjects.push(iris);
+            const spokeCount = 120;
+            const spokePos = new Float32Array(spokeCount * 2 * 3);
+            for (let i = 0; i < spokeCount; i++) {
+                const angle = (i / spokeCount) * Math.PI * 2;
+                spokePos[i*6] = Math.cos(angle) * 1.6; spokePos[i*6+1] = Math.sin(angle) * 1.6; spokePos[i*6+2] = 0;
+                spokePos[i*6+3] = Math.cos(angle) * 5.0; spokePos[i*6+4] = Math.sin(angle) * 5.0; spokePos[i*6+5] = 0;
+            }
+            const spokeGeo = new THREE.BufferGeometry();
+            spokeGeo.setAttribute('position', new THREE.BufferAttribute(spokePos, 3));
+            const spokeMat = new THREE.LineBasicMaterial({ color: palette.mid, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending });
+            const spokes = new THREE.LineSegments(spokeGeo, spokeMat);
+            group.add(spokes); sceneObjects.push(spokes); sceneRefs.spokes = spokes;
+            const makeHalo = (radius, opacity) => {
+                const pts = [];
+                for (let i = 0; i <= 220; i++) {
+                    const a = (i / 220) * Math.PI * 2;
+                    pts.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, 0));
+                }
+                const geo = new THREE.BufferGeometry().setFromPoints(pts);
+                const mat = new THREE.LineBasicMaterial({ color: palette.accent, transparent: true, opacity, blending: THREE.AdditiveBlending });
+                return new THREE.Line(geo, mat);
+            };
+            const haloA = makeHalo(5.6, 0.4); const haloB = makeHalo(6.4, 0.25);
+            group.add(haloA); group.add(haloB);
+            sceneObjects.push(haloA); sceneObjects.push(haloB);
+            sceneRefs.haloA = haloA; sceneRefs.haloB = haloB;
+            scene.add(group);
+            sceneObjects.push(group);
+            return { group, iris, spokes, haloA, haloB };
+        }
+
+        // ---------- SCENE 7: Ascension Fountain (963Hz Crown) ----------
+        // Divine rise: a column of light flowing upward into a rotating halo.
+        function createAscensionFountain() {
+            const group = new THREE.Group();
+            const palette = getChakraPalette(currentChakra);
+            const count = 8000;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const angles = new Float32Array(count);
+            const radii = new Float32Array(count);
+            const speeds = new Float32Array(count);
+            const seeds = new Float32Array(count);
+            const white = new THREE.Color(0xffffff);
+            for (let i = 0; i < count; i++) {
+                const angle = random.next() * Math.PI * 2;
+                const radius = random.range(0, 1.8) * (1 - random.next() * 0.4);
+                positions[i*3] = Math.cos(angle) * radius;
+                positions[i*3+1] = random.range(-6, 6);
+                positions[i*3+2] = Math.sin(angle) * radius;
+                const c = new THREE.Color().lerpColors(palette.mid, white, random.next() * 0.8);
+                colors[i*3] = c.r; colors[i*3+1] = c.g; colors[i*3+2] = c.b;
+                sizes[i] = random.range(0.02, 0.08);
+                angles[i] = angle; radii[i] = radius;
+                speeds[i] = random.range(0.4, 1.1); seeds[i] = random.next();
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+            geo.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
+            geo.setAttribute('aRadius', new THREE.BufferAttribute(radii, 1));
+            geo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
+            geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+            const mat = new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time },
+                vertexShader: `
+                    attribute float size; attribute float aAngle; attribute float aRadius; attribute float aSpeed; attribute float aSeed;
+                    varying vec3 vColor; varying float vAlpha; uniform float time;
+                    void main() {
+                        vColor = color;
+                        float h = mod(position.y + time * (0.6 + aSpeed), 12.0);
+                        float angle = aAngle + time * 0.15;
+                        vec3 pos = vec3(cos(angle) * aRadius, h - 6.0, sin(angle) * aRadius);
+                        vAlpha = smoothstep(0.0, 1.5, h) * smoothstep(12.0, 9.0, h) * (0.3 + 0.7 * aSeed);
+                        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+                        gl_PointSize = size * (240.0 / -mv.z);
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+                fragmentShader: `varying vec3 vColor; varying float vAlpha; void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vColor, smoothstep(0.5, 0.0, d) * vAlpha); }`,
+                transparent: true, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+            const fountain = new THREE.Points(geo, mat);
+            group.add(fountain);
+            const haloGeo = new THREE.TorusGeometry(2.3, 0.05, 16, 160);
+            const haloMat = new THREE.MeshBasicMaterial({ color: palette.accent, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending });
+            const halo = new THREE.Mesh(haloGeo, haloMat);
+            halo.position.y = 4.5;
+            halo.rotation.x = Math.PI / 2.4;
+            group.add(halo); sceneObjects.push(halo); sceneRefs.halo = halo;
+            scene.add(group);
+            sceneObjects.push(group);
+            return { group, fountain, halo };
+        }
+
+        // ---------- SCENE 8: Cellular Bloom (285Hz Healing) ----------
+        // Regeneration: a lattice of living cells, repair waves radiating from the center out.
+        function createCellularBloom() {
+            const group = new THREE.Group();
+            const palette = getChakraPalette(currentChakra);
+            const cells = [];
+            const cellGeo = new THREE.SphereGeometry(0.32, 12, 12);
+            const spacing = 1.15;
+            for (let q = -5; q <= 5; q++) {
+                for (let r = -5; r <= 5; r++) {
+                    const x = spacing * (q + r / 2);
+                    const y = spacing * (r * 0.866);
+                    const dist = Math.sqrt(x * x + y * y);
+                    if (dist > 6.2) continue;
+                    const mat = new THREE.MeshBasicMaterial({
+                        color: new THREE.Color().lerpColors(palette.mid, palette.accent, Math.min(dist / 6.2, 1)),
+                        transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending
+                    });
+                    const cell = new THREE.Mesh(cellGeo, mat);
+                    cell.position.set(x + random.range(-0.08, 0.08), y + random.range(-0.08, 0.08), random.range(-0.4, 0.4));
+                    cell.userData.dist = dist;
+                    cells.push(cell);
+                    group.add(cell); sceneObjects.push(cell);
+                }
+            }
+            sceneRefs.cells = cells;
+            const glowGeo = new THREE.SphereGeometry(0.9, 32, 32);
+            const glowMat = new THREE.ShaderMaterial({
+                uniforms: { time: uniforms.time, color: { value: palette.accent } },
+                vertexShader: `varying vec3 vN; void main() { vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `varying vec3 vN; uniform float time; uniform vec3 color;
+                void main() {
+                    float fres = pow(1.0 - abs(dot(vN, vec3(0.0, 0.0, 1.0))), 2.0);
+                    float heal = 0.7 + 0.3 * sin(time * 0.475);
+                    gl_FragColor = vec4(color * (0.4 + fres * 2.2) * heal, 1.0);
+                }`
+            });
+            const glow = new THREE.Mesh(glowGeo, glowMat);
+            group.add(glow); sceneObjects.push(glow);
+            scene.add(group);
+            sceneObjects.push(group);
+            return { group, cells, glow };
         }
         const sceneGenerators = [
-            createNebulaGenesis,
-            createAccretionVortex,
-            createMorphingMandala,
-            createParticleGenesis,
-            createTorusField,
-            createFrequencyCurrent,
-            createAmbientFlow,
-            createSoftMandala
+            createBaseCore,
+            createGravityWell,
+            createLiquidCurrents,
+            createSolarCore,
+            createHeartOrbits,
+            createSonicRings,
+            createIrisMandala,
+            createAscensionFountain,
+            createCellularBloom
         ];
-        const sceneNames = ['Nebula Genesis', 'Accretion Vortex', 'Morphing Mandala', 'Particle Genesis', 'Torus Field', 'Frequency Current', 'Ambient Flow', 'Soft Mandala'];
+        const sceneNames = [
+            'Deep Earth Core · 174Hz',
+            'Gravity Well · 396Hz',
+            'Liquid Currents · 417Hz',
+            'Solar Core · 528Hz',
+            'Twin Heart Orbits · 639Hz',
+            'Sonic Rings · 741Hz',
+            'Iris Mandala · 852Hz',
+            'Ascension Fountain · 963Hz',
+            'Cellular Bloom · 285Hz'
+        ];
+
+        // Each world moves at the pace of its own frequency — no two feel alike.
+        const sceneUpdaters = {
+            0: (t, dt) => { (sceneRefs.shells || []).forEach(s => { s.rotation.y += s.userData.spin * dt; s.rotation.x += s.userData.spin * 0.4 * dt; }); },
+            3: (t, dt) => { if (sceneRefs.sun) { sceneRefs.sun.scale.setScalar(1 + 0.06 * Math.sin(t * 0.88)); sceneRefs.sun.rotation.y += dt * 0.08; } if (sceneRefs.spikes) sceneRefs.spikes.rotation.y += dt * 0.06; },
+            4: (t) => { const a = t * 0.3; if (sceneRefs.orbA) { sceneRefs.orbA.position.set(Math.cos(a) * 4.0, Math.sin(a * 2) * 0.8, Math.sin(a) * 4.0); sceneRefs.orbB.position.set(Math.cos(a + Math.PI) * 4.0, Math.sin((a + Math.PI) * 2) * 0.8, Math.sin(a + Math.PI) * 4.0); } },
+            5: (t) => { (sceneRefs.rings || []).forEach(r => { const cycle = (t * 0.35 + r.userData.offset) % 1; r.scale.setScalar(0.4 + cycle * 5.5); r.material.opacity = (1 - cycle) * 0.55; r.rotation.z += 0.001; }); },
+            6: (t, dt) => { if (sceneRefs.spokes) sceneRefs.spokes.rotation.z += dt * 0.02; if (sceneRefs.haloA) { sceneRefs.haloA.rotation.z -= dt * 0.015; sceneRefs.haloB.rotation.z += dt * 0.012; } const g = sceneObjects[sceneObjects.length - 1]; if (g) g.scale.setScalar(1 + 0.045 * Math.sin(t * 0.6)); },
+            7: (t, dt) => { if (sceneRefs.halo) sceneRefs.halo.rotation.z += dt * 0.12; },
+            8: (t) => { (sceneRefs.cells || []).forEach(c => { c.scale.setScalar(0.75 + 0.35 * Math.sin(t * 0.9 - c.userData.dist * 0.55)); }); }
+        };
 
         function switchScene(index) {
             if (index === currentSceneIndex && sceneObjects.length > 0) return;
@@ -727,7 +914,7 @@
             }
         }
 
-        switchScene(6);
+        switchScene(Math.max(0, CHAKRA_ORDER.indexOf(CONFIG.chakra)));
 
         // ============ ANIMATION LOOP ============
         let lastTime = performance.now();
@@ -753,9 +940,9 @@
                 const chakraIndex = Math.floor(elapsed / CHAKRA_DURATION) % CHAKRA_ORDER.length;
                 if (chakraIndex !== currentChakraIndex) {
                     currentChakraIndex = chakraIndex;
+                    currentChakra = CHAKRA_ORDER[chakraIndex];
                     switchChakra(CHAKRA_ORDER[chakraIndex]);
-                    const nextScene = (currentSceneIndex + 1) % sceneGenerators.length;
-                    switchScene(nextScene);
+                    switchScene(chakraIndex);
                 }
             }
 
@@ -771,48 +958,27 @@
             // Subtle camera movement
             camera.position.x = Math.sin(time * 0.06) * 0.35 + mouseX * 0.0008;
             camera.position.y = Math.cos(time * 0.08) * 0.25 + mouseY * 0.0008;
+            camera.position.z = 6 - audioLevel * 0.5 - audioBass * 0.25;
             camera.lookAt(0, 0, 0);
 
             // Update uniforms
             uniforms.time.value = time;
             postPass.uniforms.time.value = time;
 
-            // Scene-specific animations
-            if (currentSceneIndex === 4 && sceneObjects[0]) {
-                sceneObjects[0].children.forEach(torus => {
-                    if (torus.userData.rotSpeed) {
-                        torus.rotation.x += torus.userData.rotSpeed.x * 0.6;
-                        torus.rotation.y += torus.userData.rotSpeed.y * 0.6;
-                    }
-                });
-            }
+            // Scene-specific animation — each frequency moves as itself
+            const updater = sceneUpdaters[currentSceneIndex];
+            if (updater) updater(time, delta);
 
-            if (currentSceneIndex === 5 && sceneObjects[0]) {
-                const t = time * 1.2;
-                sceneObjects[0].children.forEach((bar, i) => {
-                    const scale = 1 + Math.sin(t + i * 0.35) * 0.9 + Math.sin(t * 1.7 + i * 0.55) * 0.35;
-                    bar.scale.y = Math.max(0.3, scale);
-                    bar.material.color.setHSL((i / 180 + time * 0.04) % 1, 0.75, 0.5);
-                });
+            // Audio-reactivity: decay toward silence if messages stop, then breathe
+            if (performance.now() - audioMsgSeen > 400) {
+                audioLevel *= 0.96; audioBass *= 0.96;
             }
-
-            if (currentSceneIndex === 6 && sceneObjects[0] && sceneObjects[0].children[0]) {
-                const particleSystem = sceneObjects[0].children[0];
-                if (particleSystem && particleSystem.material && particleSystem.material.uniforms) {
-                    particleSystem.material.uniforms.time.value = time * 0.8;
-                }
-            }
-
-            if (currentSceneIndex === 7 && sceneObjects[0]) {
-                sceneObjects[0].children.forEach((ring, i) => {
-                    ring.rotation.z += 0.0004 * (i % 2 === 0 ? 1 : -1);
-                    ring.material.opacity = 0.2 + Math.sin(time * 0.25 + i) * 0.08;
-                });
-            }
-
-            // Dynamic bloom
-            bloomPass.strength = 1.25 + Math.sin(time * 0.35) * 0.25;
-            postPass.uniforms.intensity.value = 0.0018 + Math.sin(time * 0.2) * 0.0008;
+            // Dynamic bloom — pulses with the frequency audio; tracers deepen with bass
+            bloomPass.strength = 1.25 + Math.sin(time * 0.35) * 0.25 + audioLevel * 0.9 + audioBass * 0.6;
+            postPass.uniforms.intensity.value = 0.0018 + Math.sin(time * 0.2) * 0.0008 + audioBass * 0.0012;
+            // Tracers follow the motion more strongly when audio is alive; fade to crisp when silent
+            const dampBase = 0.82;
+            afterimagePass.uniforms.damp.value = Math.min(0.93, dampBase + audioLevel * 0.09 + audioBass * 0.05);
 
             composer.render();
         }
@@ -838,9 +1004,10 @@
                 const chakra = btn.dataset.chakra;
                 switchChakra(chakra);
                 currentChakra = chakra;
-                // Regenerate current scene with new chakra
-                switchScene(currentSceneIndex);
-                
+                // Each frequency IS its own scene — jump to that chakra's world
+                switchScene(CHAKRA_ORDER.indexOf(chakra));
+                document.getElementById('freq').textContent = `Frequency: ${CHAKRAS[chakra].frequency} Hz`;
+
                 // Update URL
                 const url = new URL(window.location);
                 url.searchParams.set('chakra', chakra);
@@ -857,8 +1024,9 @@
                 btn.classList.add('active');
                 journeyStartTime = Date.now();
                 currentChakraIndex = 0;
+                currentChakra = CHAKRA_ORDER[0];
                 switchChakra(CHAKRA_ORDER[0]);
-                switchScene(currentSceneIndex);
+                switchScene(0);
             } else {
                 btn.classList.remove('active');
             }
@@ -878,8 +1046,9 @@
                 journeyActive = true;
                 journeyStartTime = Date.now();
                 currentChakraIndex = 0;
+                currentChakra = CHAKRA_ORDER[0];
                 switchChakra(CHAKRA_ORDER[0]);
-                switchScene(currentSceneIndex);
+                switchScene(0);
                 document.getElementById('journeyBtn')?.classList.add('active');
             },
             stopJourney: () => {
@@ -891,7 +1060,7 @@
                 if (chakra && CHAKRAS[chakra]) {
                     switchChakra(chakra);
                     currentChakra = chakra;
-                    switchScene(currentSceneIndex);
+                    switchScene(CHAKRA_ORDER.indexOf(chakra));
                 }
                 document.getElementById('freq').textContent = `Frequency: ${freq} Hz`;
                 document.getElementById('seed').textContent = `SEED: ${CONFIG.seed.toFixed(4)} | ${freq}Hz | ${(chakra || CONFIG.chakra).toUpperCase()}`;
@@ -900,14 +1069,31 @@
 
         // Listen for messages from parent
         window.addEventListener('message', (event) => {
-            if (event.data && event.data.type === 'chakra') {
+            if (event.data && event.data.type === 'audio') {
+                // Audio-reactivity: the worlds breathe with the actual meditation audio
+                audioLevel = Math.min(1, (event.data.level || 0) * 1.6);
+                audioBass = Math.min(1, event.data.bass || 0);
+                audioMsgSeen = performance.now();
+            } else if (event.data && event.data.type === 'chakra') {
                 switchChakra(event.data.chakra);
                 currentChakra = event.data.chakra;
-                switchScene(currentSceneIndex);
+                switchScene(CHAKRA_ORDER.indexOf(event.data.chakra));
             }
         });
 
         animate();
+        window.parent.postMessage({ type: 'live-visuals-ready' }, window.location.origin);
+        }
+
+        function boot() {
+            try { run(); } catch (e) {
+                console.error('[viz] engine boot failed:', e);
+                document.getElementById('scene').textContent = 'Engine error: ' + (e && e.message ? e.message : e);
+            }
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+        else boot();
+        })();
     </script>
 </body>
 </html>

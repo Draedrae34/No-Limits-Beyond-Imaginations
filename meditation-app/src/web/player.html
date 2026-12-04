@@ -12,14 +12,15 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/FilmPass.js"></script>
+    <!-- Pinned local renderer: meditation sessions remain fully visual offline. -->
+    <script src="public/vendor/three-r128/three.min.js"></script>
+    <script src="public/vendor/three-r128/EffectComposer.js"></script>
+    <script src="public/vendor/three-r128/RenderPass.js"></script>
+    <script src="public/vendor/three-r128/ShaderPass.js"></script>
+    <script src="public/vendor/three-r128/CopyShader.js"></script>
+    <script src="public/vendor/three-r128/LuminosityHighPassShader.js"></script>
+    <script src="public/vendor/three-r128/UnrealBloomPass.js"></script>
+    <script src="public/vendor/three-r128/FilmPass.js"></script>
     <script src="sessionCatalog.js"></script>
     <script src="audioEngine.js"></script>
     <style>
@@ -229,71 +230,155 @@
             z-index: 10;
         }
 
-        /* Chakra Hub Grid */
+        /* ===== THE SPINE OF LIGHT — living chakra column ===== */
         .chakra-hub {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 1.4rem;
-            margin: 2rem 0;
-            perspective: 1200px;
+            grid-template-columns: 1fr 90px 1fr;
+            gap: 0 1.2rem;
+            align-items: center;
+            margin: 2.5rem 0 3rem;
+            position: relative;
+            perspective: 1400px;
+        }
+        /* The energy filament running through all nine worlds */
+        .spine-of-light {
+            grid-column: 2;
+            grid-row: 1 / span 10;
+            position: relative;
+            width: 4px;
+            justify-self: center;
+            height: 100%;
+            min-height: 100%;
+            border-radius: 4px;
+            background: linear-gradient(180deg,
+                #9400D3 0%, #9b59b6 22%, #3498db 40%, #2ecc71 56%,
+                #f1c40f 70%, #e67e22 82%, #e74c3c 92%, #8B4513 100%);
+            box-shadow:
+                0 0 18px 3px rgba(120, 220, 255, 0.45),
+                0 0 60px 12px rgba(80, 160, 255, 0.18);
+            animation: spineFlow 7s linear infinite;
+            opacity: 0.95;
+        }
+        .spine-of-light::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            width: 16px;
+            height: 16px;
+            transform: translateX(-50%);
+            border-radius: 50%;
+            background: radial-gradient(circle, #fff 0%, rgba(160,230,255,0.9) 35%, transparent 70%);
+            filter: blur(1px);
+            animation: spinePulseDot 2.4s ease-in-out infinite;
+        }
+        @keyframes spineFlow {
+            0%   { filter: brightness(1) hue-rotate(0deg); }
+            50%  { filter: brightness(1.35) hue-rotate(12deg); }
+            100% { filter: brightness(1) hue-rotate(0deg); }
+        }
+        @keyframes spinePulseDot {
+            0%, 100% { top: -2%; opacity: 0.9; }
+            50%      { top: 102%; opacity: 0.4; }
         }
         .chakra-portal {
             background: rgba(20, 24, 40, 0.55);
-            border: 1px solid rgba(120, 220, 255, 0.18);
-            border-radius: 22px;
-            padding: 1.6rem;
+            border: 1px solid color-mix(in srgb, var(--c, #64ffda) 35%, transparent);
+            border-radius: 50%;
+            padding: 0;
             text-align: center;
             cursor: pointer;
-            transition: all 0.35s cubic-bezier(0.22, 0.61, 0.36, 1);
-            backdrop-filter: blur(18px) saturate(140%);
-            -webkit-backdrop-filter: blur(18px) saturate(140%);
+            transition: all 0.4s cubic-bezier(0.22, 0.61, 0.36, 1);
+            backdrop-filter: blur(16px) saturate(150%);
+            -webkit-backdrop-filter: blur(16px) saturate(150%);
             position: relative;
-            overflow: hidden;
-            box-shadow: 0 0 0 1px rgba(120, 220, 255, 0.05), inset 0 0 0 1px rgba(255,255,255,0.04);
+            overflow: visible;
+            width: 300px;
+            height: 300px;
+            justify-self: start;
+            margin: 0.55rem 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            animation: orbAssemble 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
+            animation-delay: calc(var(--i, 0) * 0.09s);
+            box-shadow:
+                0 0 34px color-mix(in srgb, var(--c, #64ffda) 28%, transparent),
+                inset 0 0 30px color-mix(in srgb, var(--c, #64ffda) 12%, transparent);
+        }
+        @keyframes orbAssemble {
+            from { opacity: 0; transform: translateX(calc(var(--side, 1) * 90px)) scale(0.4); filter: blur(6px); }
+            to   { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
         }
         .chakra-portal:hover {
-            transform: translateY(-10px) rotateX(2deg) rotateY(2deg);
-            border-color: rgba(120, 220, 255, 0.55);
-            box-shadow: 0 22px 60px rgba(100, 200, 255, 0.28), 0 0 0 1px rgba(120, 220, 255, 0.25);
+            transform: translateY(-6px) scale(1.04);
+            border-color: var(--c, #64ffda);
+            box-shadow:
+                0 0 70px color-mix(in srgb, var(--c, #64ffda) 55%, transparent),
+                0 0 140px color-mix(in srgb, var(--c, #64ffda) 25%, transparent);
         }
+        /* Orb internals — breathing core + rotating ring */
         .chakra-portal::after {
             content: '';
             position: absolute;
             inset: 0;
-            background: radial-gradient(circle at 30% 20%, rgba(255,255,255,0.12) 0%, transparent 55%);
-            opacity: 0;
-            transition: opacity 0.35s ease;
+            border-radius: 50%;
+            background: radial-gradient(circle at 32% 25%, rgba(255,255,255,0.16) 0%, transparent 52%);
             pointer-events: none;
         }
-        .chakra-portal:hover::after { opacity: 1; }
+        .chakra-portal .orb-core {
+            animation: orbBreathe var(--pulse, 4s) ease-in-out infinite;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        @keyframes orbBreathe {
+            0%, 100% { transform: scale(1); filter: brightness(1); }
+            50%      { transform: scale(1.055); filter: brightness(1.22); }
+        }
+        .chakra-portal .orb-ring {
+            position: absolute;
+            inset: -14px;
+            border-radius: 50%;
+            border: 1px dashed color-mix(in srgb, var(--c, #64ffda) 55%, transparent);
+            animation: orbRingSpin 26s linear infinite;
+            pointer-events: none;
+        }
+        @keyframes orbRingSpin {
+            to { transform: rotate(360deg); }
+        }
+        .chakra-portal .orb-detail {
+            margin-top: 0.7rem;
+            font-size: 0.72rem;
+            color: rgba(176, 216, 240, 0.75);
+            letter-spacing: 0.4px;
+            max-width: 220px;
+            line-height: 1.5;
+        }
         .chakra-portal .chakra-symbol {
-            font-size: 2.6rem;
-            margin-bottom: 0.8rem;
-            filter: drop-shadow(0 0 18px rgba(120, 220, 255, 0.35));
+            font-size: 2.8rem;
+            margin-bottom: 0.55rem;
+            filter: drop-shadow(0 0 22px var(--c, #64ffda));
         }
         .chakra-portal .chakra-name {
-            font-size: 1.15rem;
+            font-size: 1.12rem;
             font-weight: 800;
             color: #e0f7ff;
-            margin-bottom: 0.35rem;
+            margin-bottom: 0.3rem;
             letter-spacing: 0.6px;
         }
         .chakra-portal .chakra-freq {
-            font-size: 1.65rem;
+            font-size: 1.6rem;
             font-weight: 900;
-            background: linear-gradient(135deg, #64ffda, #4fc3f7);
+            background: linear-gradient(135deg, var(--c, #64ffda), #4fc3f7);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
-            margin-bottom: 0.45rem;
-        }
-        .chakra-portal .chakra-desc {
-            font-size: 0.82rem;
-            color: #b0d8f0;
-            line-height: 1.45;
+            letter-spacing: 1px;
         }
 
 /* Chakra Portal Colors */
+        /* Legacy portal color hooks — retained for other views */
         .portal-base::before { background: #8B4513; }
         .portal-root::before { background: #ff4444; }
         .portal-sacral::before { background: #ffa500; }
@@ -308,18 +393,6 @@
         .chakra-portal {
             position: relative;
         }
-        .chakra-portal::before {
-            content: '';
-            position: absolute;
-            top: 0; left: 0; right: 0;
-            height: 3px;
-            opacity: 0.6;
-            border-radius: 22px 22px 0 0;
-        }
-        .chakra-portal:hover::before {
-            opacity: 1;
-            box-shadow: 0 0 30px currentColor;
-        }
         .chakra-portal .chakra-symbol {
             position: relative;
             z-index: 2;
@@ -330,6 +403,26 @@
             50% { transform: translateY(-5px); }
         }
         
+        /* Docked transport: always visible while in a chakra space */
+        .docked-controls {
+            position: fixed;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9000;
+            display: none;
+            gap: 8px;
+            padding: 10px 16px;
+            background: rgba(10, 12, 26, 0.82);
+            border: 1px solid rgba(120, 220, 255, 0.28);
+            border-radius: 999px;
+            backdrop-filter: blur(16px) saturate(150%);
+            -webkit-backdrop-filter: blur(16px) saturate(150%);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 0 24px rgba(80, 160, 255, 0.15);
+        }
+        .chakra-space.active ~ .docked-controls,
+        .docked-controls.show { display: flex !important; }
+
         /* Discovery Launch Overlay */
         .discovery-launch-overlay {
             position: fixed;
@@ -339,7 +432,7 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            background: 
+            background:
                 radial-gradient(ellipse 100% 100% at 50% 30%, rgba(75, 0, 130, 0.25) 0%, transparent 70%),
                 radial-gradient(ellipse 80% 60% at 50% 70%, rgba(0, 102, 255, 0.2) 0%, transparent 70%),
                 linear-gradient(180deg, #020208 0%, #0a0a1a 40%, #1a1a2e 100%);
@@ -540,7 +633,7 @@
             border-color: #ba68c8;
             box-shadow: 0 0 0 1px rgba(156, 39, 176, 0.6), 0 0 50px rgba(156, 39, 176, 0.3), 0 20px 50px rgba(0,0,0,0.4);
         }
-        
+
         /* Corroboration badges */
         .corroboration-row {
             display: flex;
@@ -881,7 +974,7 @@
             backdrop-filter: blur(6px);
         }
         .immersive .fullscreen-btn { right: 24px; top: 18px; background: rgba(0,0,0,0.28); }
-        
+
         /* 3 Frontiers Module */
         .frontiers-section {
             margin: 2.5rem 0;
@@ -911,7 +1004,36 @@
             grid-template-columns: repeat(3, 1fr);
             gap: 1.5rem;
             max-width: 1000px;
+            margin: 1.5rem auto 0;
+        }
+        .frontiers-section:not(.expanded) .frontiers-grid { display: none; }
+        .frontiers-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
             margin: 0 auto;
+            padding: 0.7rem 1.1rem;
+            border: 1px solid rgba(120, 220, 255, 0.34);
+            border-radius: 999px;
+            color: #bff7ff;
+            background: rgba(22, 50, 82, 0.5);
+            font: 700 0.78rem/1 'Inter', sans-serif;
+            letter-spacing: 0.07em;
+            cursor: pointer;
+            transition: transform .2s ease, background .2s ease, border-color .2s ease;
+        }
+        .frontiers-toggle:hover, .frontiers-toggle[aria-expanded="true"] {
+            transform: translateY(-2px);
+            background: rgba(59, 134, 188, 0.3);
+            border-color: rgba(120, 220, 255, 0.75);
+        }
+        .hub-actions {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 1.5rem 0 0.8rem;
         }
         .frontier-card {
             background: rgba(12, 18, 30, 0.6);
@@ -1002,7 +1124,7 @@
         .frontier-card .frontier-boundary strong {
             color: #e0f7ff;
         }
-        
+
         /* Frontiers Modal */
         .frontiers-modal {
             position: fixed;
@@ -1102,7 +1224,7 @@
             font-weight: 700;
             font-family: 'Cinzel', serif;
         }
-        
+
         /* Experimenter Mode Panel */
         .experimenter-panel {
             position: fixed;
@@ -1306,7 +1428,7 @@
             font-weight: 800;
             color: #4fc3f7;
         }
-        
+
         /* Enhanced button styles */
         .btn {
             position: relative;
@@ -1322,23 +1444,23 @@
             pointer-events: none;
         }
         .btn:hover::after { opacity: 1; }
-        
+
         /* Holographic button effect */
         .btn.holographic {
             background: linear-gradient(135deg, rgba(100, 255, 218, 0.15), rgba(79, 195, 247, 0.15));
             border-color: rgba(120, 220, 255, 0.4);
-            box-shadow: 
+            box-shadow:
                 0 0 0 1px rgba(120, 220, 255, 0.15),
                 0 0 20px rgba(100, 200, 255, 0.15),
                 inset 0 0 20px rgba(100, 255, 218, 0.05);
         }
         .btn.holographic:hover {
-            box-shadow: 
+            box-shadow:
                 0 0 0 1px rgba(120, 220, 255, 0.4),
                 0 0 40px rgba(100, 200, 255, 0.3),
                 inset 0 0 30px rgba(100, 255, 218, 0.1);
         }
-        
+
         /* Chakra Space View enhanced */
         .chakra-space-header {
             position: relative;
@@ -1419,14 +1541,13 @@
 
         /* Temple immersive mode */
         body.temple-active .header,
-        body.temple-active .back-btn,
         body.temple-active .now-playing,
-        body.temple-active .player-controls,
         body.temple-active .variation-list,
         body.temple-active .chakra-space-header,
         body.temple-active #discovery-section,
         body.temple-active footer,
         body.temple-active .chakra-hub { display: none !important; }
+        body.temple-active .back-btn { display: none; }
         body.temple-active .container { max-width: 100%; padding: 0; }
         body.temple-active .viz-container { max-width: 100%; border: none; border-radius: 0; }
         body.temple-active .alignment-panel { max-width: 100%; border-radius: 0; border-left: none; border-right: none; }
@@ -1758,7 +1879,7 @@
         <div class="discovery-launch-content">
             <div class="discovery-launch-title">SILENT SPIRITS LEGACY</div>
             <div class="discovery-launch-subtitle">Temple of Frequency — Source Code of Consciousness</div>
-            
+
             <div class="discovery-launch-narrative">
                 <p>We started with a question: <span class="highlight">what if sacred texts from different traditions aren't just spiritual writings, but encoded technical manuals?</span></p>
                 <p>We ran computational analysis on six sacred corpora:</p>
@@ -1771,9 +1892,9 @@
                     <span class="corpus-badge">Nag Hammadi Library</span>
                 </div>
                 <p>Using NLP, cross-corpus pattern recognition, and Jaccard similarity analysis, we found these texts share a vocabulary and conceptual structure far beyond random chance. The Gnostic texts alone showed <span class="highlight">50.4% vocabulary overlap</span> with each other, while literary controls showed no such clustering.</p>
-                <p>The sacred texts showed a <span class="highlight">specificity ratio of 2.667x</span> for recurring conceptual patterns compared to random English text — proving they share a common source language, mathematically.</p>
+                <p>Length-normalized analysis found recurring conceptual patterns above matched literary controls. That is evidence worth exploring, not proof of a singular common source or a shared meaning.</p>
             </div>
-            
+
             <div class="corroboration-row">
                 <div class="corroboration-badge">
                     <span class="badge-icon">🤖</span>
@@ -1790,7 +1911,7 @@
                     </div>
                 </div>
             </div>
-            
+
             <div class="discovery-launch-stats">
                 <div class="discovery-stat">
                     <div class="discovery-stat-value">7</div>
@@ -1805,7 +1926,7 @@
                     <div class="discovery-stat-label">Unique Sessions</div>
                 </div>
             </div>
-            
+
             <div class="discovery-launch-actions">
                 <button class="discovery-launch-btn primary" id="launchEnterTemple">Enter the Temple</button>
                 <button class="discovery-launch-btn experimenter" id="launchExperimenter">Experimenter Mode</button>
@@ -1847,13 +1968,14 @@
         <!-- 3 Frontiers Section -->
         <div class="frontiers-section" id="frontiersSection">
             <h2 class="frontiers-title">THE THREE FRONTIERS</h2>
-            <p class="frontiers-subtitle">Before these methods existed, nobody could prove whether ancient sacred texts shared a common source or just borrowed surface vocabulary. Each frontier answers a different question with hard numbers, honest limits, and reproducible code.</p>
-            <div class="frontiers-grid">
+            <p class="frontiers-subtitle">These three methods examine measurable patterns in ancient sacred texts. They provide reproducible observations, clear limitations, and a starting point for further scholarly review; they do not establish a single origin or final interpretation.</p>
+            <button class="frontiers-toggle" id="frontiersToggle" type="button" aria-expanded="false" aria-controls="frontiersGrid">✦ Explore the research methods</button>
+            <div class="frontiers-grid" id="frontiersGrid">
                 <div class="frontier-card" style="--frontier-color: #4fc3f7;" data-frontier="1">
                     <div class="frontier-icon">🕸️</div>
                     <div class="frontier-number">Frontier I</div>
                     <div class="frontier-title">Conceptual Network Mapping</div>
-                    <div class="frontier-proof"><strong>What was already proven:</strong> Six sacred corpora—KJV Bible, Book of Enoch, Gospel of Thomas, Corpus Hermeticum, Dead Sea Scrolls, and Nag Hammadi—share vocabulary at rates far above random chance. The Gnostic texts alone showed 50.4% vocabulary overlap with each other, while literary controls (Shakespeare, Moby Dick) showed no such clustering. That proved a common source language existed, but it did not prove the texts shared deep meaning.</div>
+                    <div class="frontier-proof"><strong>What the data shows:</strong> The six analyzed corpora contain measurable lexical overlap. In one reported comparison, the Gnostic texts showed 50.4% vocabulary overlap. Lexical overlap can reflect shared language, genre, transmission, or historical contact; it does not by itself establish a common source language or shared deep meaning.</div>
                     <div class="frontier-desc"><strong>What this frontier tested:</strong> Do the texts reuse the same <em>concepts</em>, or just the same <em>words</em>? We built a directed semantic graph using an ontology of five esoteric themes—Angelology & Watchers, Gnosis & Divine Light, Archons & World Rulers, Radical Cosmic Dualism, and Ascent & Celestial Spheres. For each corpus we counted concept occurrences, computed pairwise cosine similarities, and compared the result against literary controls.</div>
                     <div class="frontier-key-finding"><strong>Key Finding:</strong> Hermetica ↔ Nag Hammadi keyword overlap = 0.971, but deep semantic similarity = 0.109. That gap is the entire point: these texts sound alike because they borrow the same theological vocabulary ("light," "spirit," "truth"), but they apply those words to fundamentally different cosmologies. The only pair where both methods agree is KJV ↔ Hermetica (0.669 keyword vs 0.674 semantic), which suggests a genuine thematic bridge between Jewish wisdom and Hermetic traditions.</div>
                     <div class="frontier-boundary"><strong>Boundary of the evidence:</strong> The deep semantic scores come from a Sentence-Transformer trained on modern English web text, not ancient theological language. They measure "thematic alignment in modern semantic space," not absolute truth. Results are based on 20 text chunks per corpus (~5–10% of each corpus). Full-corpus embeddings may shift these values.</div>
@@ -1862,7 +1984,7 @@
                     <div class="frontier-icon">🔬</div>
                     <div class="frontier-number">Frontier II</div>
                     <div class="frontier-title">Forensic Stylometry</div>
-                    <div class="frontier-proof"><strong>What was already proven:</strong> The Book of Enoch is not a single unified work. It contains internal contradictions, duplicate passages, and abrupt shifts in tone and vocabulary that scholars had long suspected indicated multiple authors. But without quantitative measures, that suspicion remained an opinion.</div>
+                    <div class="frontier-proof"><strong>What the data shows:</strong> The Book of Enoch contains measurable shifts in vocabulary and style across sections. The analysis quantifies those shifts and can inform documentary hypotheses, but it does not independently identify authors, dates, or editorial history.</div>
                     <div class="frontier-desc"><strong>What this frontier tested:</strong> Does Enoch's writing behave like one uniform voice, or does its language change by section? We used four complementary methods: Type-Token Ratio (vocabulary richness per 500-word window), function-word profiling (100-function-word vectors with cosine similarity), burstiness analysis (clustering coefficient of thematic words), and hierarchical Ward-linkage clustering on 156 chapter-level segments.</div>
                     <div class="frontier-key-finding"><strong>Key Finding:</strong> Enoch's vocabulary is bursty—"spirits" (0.654), "portal" (0.646), "sheep" (0.615) cluster in tight sections rather than distributing evenly. The hierarchical dendrogram shows 31 clusters at threshold 0.3, 11 at 0.5, and 6 at 0.7. That pattern supports the documentary hypothesis: discrete source documents were stitched together by later redactors, and the clustering boundaries give statistical shape to those proposed divisions.</div>
                     <div class="frontier-boundary"><strong>Boundary of the evidence:</strong> The 300-segment sliding-window analysis and the 156-segment chapter-level analysis are complementary, not identical. The Dead Sea Scrolls and Nag Hammadi corpora contain web-contamination artifacts (HTML/CSS terms like "button," "primary," "style" appear as top burstiness terms), which means those results should be re-run after corpus cleaning.</div>
@@ -1871,7 +1993,7 @@
                     <div class="frontier-icon">📜</div>
                     <div class="frontier-number">Frontier III</div>
                     <div class="frontier-title">Lacuna Reconstruction</div>
-                    <div class="frontier-proof"><strong>What was already proven:</strong> The Dead Sea Scrolls contain 45 known lacunae (gaps where ink has faded or parchment is damaged) in the 1QS Manual of Discipline alone. Before this work, those gaps were simply blank—scholars could guess contextually but had no systematic method to generate testable predictions.</div>
+                    <div class="frontier-proof"><strong>What the data shows:</strong> The prototype identified and processed 45 lacunae in the 1QS Manual of Discipline. It produces candidate completions for expert review; those outputs are hypotheses, not restorations of the damaged manuscript.</div>
                     <div class="frontier-desc"><strong>What this frontier tested:</strong> Can a Hebrew-native language model offer plausible completions where a manuscript is damaged? We extracted 200-word context windows around each lacuna and queried two models—a trigram language model and AlephBERT (`onlplab/alephbert-base`)—for top-k predictions. Text normalization converts ASCII Hebrew transcription to clean Unicode Hebrew before inference.</div>
                     <div class="frontier-key-finding"><strong>Key Finding:</strong> AlephBERT was successfully loaded for Hebrew-native reconstruction. The trigram model produces contextually appropriate predictions. 45 lacunae were identified and processed in 1QS Manual of Discipline.</div>
                     <div class="frontier-boundary"><strong>Boundary of the evidence:</strong> Performance depends critically on text normalization. The 1QS transcription uses mixed ASCII/Latin format that must be standardized to pure Unicode Hebrew for optimal results. Current predictions are limited by the specialized transliteration system and small context windows. In the initial test batch, all 20 lacunae returned identical top-5 predictions, indicating the model is not yet effectively utilizing context on this specialized DSS transliteration—human review of every prediction is required.</div>
@@ -1881,14 +2003,11 @@
 
         <!-- Chakra Hub -->
         <div class="chakra-hub" id="chakraHub"></div>
-        <div style="text-align:center; margin: 1.5rem 0;">
+        <div class="hub-actions">
             <button class="btn primary holographic" id="beginJourneyBtn" style="min-width: 220px;">⛩ Begin Full Journey</button>
-        </div>
-        <div style="text-align:center; margin: 0.8rem 0; display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
             <button class="btn secondary holographic" id="sunrisePsalmBtn" style="min-width: 180px;">🌅 Sunrise Psalm</button>
             <button class="btn secondary holographic" id="hebrewPrayerBtn" style="min-width: 180px;">🕎 Hebrew Prayer Timer</button>
         </div>
-
         <!-- Sunrise Psalm Modal -->
         <div class="sunrise-psalm-overlay" id="sunrisePsalmOverlay">
             <div class="sunrise-psalm-content">
@@ -1943,8 +2062,9 @@
                 <span id="npMeta"></span>
             </div>
 
-            <div class="player-controls">
+            <div class="player-controls docked-controls" id="playerDock">
                 <button class="btn" id="playBtn">▶ Start Session</button>
+                <button class="btn secondary" id="pauseBtn">⏸ Pause</button>
                 <button class="btn secondary" id="stopBtn">⏹ Stop</button>
                 <button class="btn secondary" id="journeyBtn">⛩ Journey</button>
             </div>
@@ -2208,7 +2328,7 @@
             solar_plexus: {
                 title: 'Solar Plexus — Power',
                 freq: '528 Hz',
-                body: 'The Solar Plexus is your personal power center. It governs will, confidence, and transformation. 528 Hz is the famous DNA repair frequency — it works on both subtle and physical levels.',
+                body: 'The Solar Plexus is a traditional focus for will, confidence, and transformation. In this app, 528 Hz is a fixed meditation anchor for intention setting and attentive listening. It is not presented as a medical treatment or DNA-repair protocol.',
                 tips: ['Practice diaphragmatic breathing', 'Visualize golden light in your upper abdomen', 'Set one small intention before the session', 'Use when you need confidence or clarity']
             },
             heart: {
@@ -2236,10 +2356,10 @@
                 tips: ['Sit in silence before starting', 'Release all expectations', 'Allow whatever arises without attachment', 'Use for deep meditation or before sleep']
             },
             healing: {
-                title: 'Healing Frequency — Repair',
+                title: 'Healing Frequency — Restoration',
                 freq: '285 Hz',
-                body: '285 Hz is a healing and tissue-repair frequency. It works on the cellular level to support regeneration, wound healing, and energetic repair. Use this when your body needs restoration.',
-                tips: ['Stay hydrated before and after', 'Lie down if possible', 'Combine with gentle movement afterward', 'Use for sleep, recovery, or cellular repair']
+                body: '285 Hz is a fixed meditation anchor for restorative practice. Use it as a quiet space for rest, reflection, and a gentle return to the body. It is not presented as a treatment for injury, illness, or cellular repair.',
+                tips: ['Choose a comfortable position', 'Keep the volume low and unhurried', 'Combine with gentle breathing afterward', 'Use during rest, reflection, or a wind-down routine']
             }
         };
 
@@ -2362,6 +2482,49 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             document.getElementById('beginnerBanner').style.display = 'none';
         }
 
+        function returnToHub() {
+            const chakraSpace = document.getElementById('chakraSpace');
+            const hub = document.getElementById('chakraHub');
+            const backBtn = document.getElementById('backBtn');
+            const discoverySection = document.getElementById('discovery-section');
+            const frontiersSection = document.getElementById('frontiersSection');
+            const frontiersToggle = document.getElementById('frontiersToggle');
+            const sunrisePsalmOverlay = document.getElementById('sunrisePsalmOverlay');
+            const hebrewPrayerOverlay = document.getElementById('hebrewPrayerOverlay');
+            const frontiersModal = document.getElementById('frontiersModal');
+            const narrativeOverlay = document.getElementById('discoveryNarrative');
+            const scrollsOverlay = document.getElementById('scrollsOverlay');
+            const chakraEducation = document.getElementById('chakraEducation');
+            const sessionEndOverlay = document.getElementById('sessionEndOverlay');
+            const experimenterPanel = document.getElementById('experimenterPanel');
+            const demoRefOverlay = document.getElementById('demoRefOverlay');
+
+            if (frontiersSection) frontiersSection.classList.remove('expanded');
+            if (frontiersToggle) {
+                frontiersToggle.setAttribute('aria-expanded', 'false');
+                frontiersToggle.textContent = '✦ Explore the research methods';
+            }
+            if (sunrisePsalmOverlay) sunrisePsalmOverlay.classList.remove('active');
+            if (hebrewPrayerOverlay) hebrewPrayerOverlay.classList.remove('active');
+            if (frontiersModal) frontiersModal.classList.remove('active');
+            if (narrativeOverlay) narrativeOverlay.style.display = 'none';
+            if (scrollsOverlay) scrollsOverlay.style.display = 'none';
+            if (chakraEducation) chakraEducation.style.display = 'none';
+            if (sessionEndOverlay) sessionEndOverlay.classList.remove('active');
+            if (experimenterPanel && experimenterPanel.style.display === 'flex') experimenterPanel.style.display = 'none';
+            if (demoRefOverlay && demoRefOverlay.style.display === 'flex') demoRefOverlay.style.display = 'none';
+
+            if (chakraSpace && chakraSpace.classList.contains('active')) {
+                closeChakraSpace();
+                return;
+            }
+            if (hub) hub.style.display = 'grid';
+            if (backBtn) backBtn.classList.remove('active');
+            if (discoverySection) discoverySection.style.display = 'none';
+            document.body.style.background = 'linear-gradient(135deg, #0a0a1a 0%, #1a1a2e 50%, #16213e 100%)';
+            try { history.pushState({ ssView: 'hub' }, '', location.pathname + location.search); } catch (e) {}
+        }
+
         // Education / narrative wiring
         const eduClose = document.getElementById('eduClose');
         if (eduClose) eduClose.addEventListener('click', hideEducation);
@@ -2440,6 +2603,28 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             });
         }
 
+        // Universal escape hatch: Escape key dismisses any blocking layer, top-down.
+        document.addEventListener('keydown', function(ev) {
+            if (ev.key !== 'Escape') return;
+            const closers = [
+                // fullscreen first
+                () => { if (isImmersive) { exitImmersive(); return true; } return false; },
+                // overlays
+                () => { const o = document.getElementById('sessionEndOverlay'); if (o && o.classList.contains('active')) { hideSessionEnd(); return true; } return false; },
+                () => { const o = document.getElementById('sunrisePsalmOverlay'); if (o && o.classList.contains('active')) { o.classList.remove('active'); return true; } return false; },
+                () => { const o = document.getElementById('hebrewPrayerOverlay'); if (o && o.classList.contains('active')) { o.classList.remove('active'); return true; } return false; },
+                () => { const o = document.getElementById('frontiersModal'); if (o && o.classList.contains('active')) { o.classList.remove('active'); return true; } return false; },
+                () => { const o = document.getElementById('experimenterPanel'); if (o && o.style.display === 'flex') { o.style.display = 'none'; const t = document.getElementById('experimenterToggle'); if (t) t.classList.remove('active'); return true; } return false; },
+                () => { const o = document.getElementById('educationOverlay'); if (o && o.classList.contains('active')) { o.classList.remove('active'); return true; } return false; },
+                () => { const o = document.getElementById('narrativeOverlay'); if (o && o.classList.contains('active')) { o.classList.remove('active'); return true; } return false; },
+                () => { const o = document.getElementById('demoRefOverlay'); if (o && o.style.display === 'flex') { o.style.display = 'none'; return true; } return false; },
+                () => { const o = document.getElementById('discoveryLaunchOverlay'); if (o && !o.classList.contains('hidden')) { o.classList.add('hidden'); dismissBeginnerBanner(); loadSessions(); return true; } return false; }
+            ];
+            for (const close of closers) { if (close()) return; }
+            // nothing blocking: if in a chakra space, go back to hub
+            if (document.getElementById('chakraSpace').classList.contains('active')) closeChakraSpace();
+        });
+
         // Experimenter Mode wiring
         const experimenterToggle = document.getElementById('experimenterToggle');
         const experimenterPanel = document.getElementById('experimenterPanel');
@@ -2466,6 +2651,15 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
         }
 
         // Frontiers section interactions
+        const frontiersSection = document.getElementById('frontiersSection');
+        const frontiersToggle = document.getElementById('frontiersToggle');
+        if (frontiersSection && frontiersToggle) {
+            frontiersToggle.addEventListener('click', () => {
+                const expanded = frontiersSection.classList.toggle('expanded');
+                frontiersToggle.setAttribute('aria-expanded', String(expanded));
+                frontiersToggle.textContent = expanded ? '− Hide the research methods' : '✦ Explore the research methods';
+            });
+        }
         const frontierCards = document.querySelectorAll('.frontier-card');
         frontierCards.forEach(card => {
             card.addEventListener('click', () => {
@@ -2473,7 +2667,6 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                 card.classList.add('active');
             });
         });
-
         async function loadSessions() {
             try {
                 sessions = await SessionCatalog.load(true);
@@ -2489,18 +2682,38 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
         function renderChakraHub() {
             const hub = document.getElementById('chakraHub');
             hub.innerHTML = '';
-            for (const [key, chakra] of Object.entries(sessions)) {
+            // The Spine of Light — energy filament connecting all nine worlds
+            const spine = document.createElement('div');
+            spine.className = 'spine-of-light';
+            hub.appendChild(spine);
+            // Ascension order: energy rises from Base (bottom) to Crown (top)
+            const SPINE_ORDER = ['base', 'root', 'sacral', 'solar_plexus', 'heart', 'throat', 'third_eye', 'crown', 'healing'];
+            const ordered = SPINE_ORDER.filter(k => sessions[k]).concat(Object.keys(sessions).filter(k => !SPINE_ORDER.includes(k)));
+            const TEMPO = { '174': 6.0, '396': 5.2, '417': 4.6, '528': 4.2, '639': 3.8, '741': 3.4, '852': 3.0, '963': 2.6, '285': 5.6 };
+            let i = 0;
+            for (const key of ordered) {
+                const chakra = sessions[key];
                 const data = chakraData[key] || { symbol: '🌀', color: '#64ffda' };
                 const portal = document.createElement('div');
                 portal.className = 'chakra-portal portal-' + key;
+                const tempo = TEMPO[String(chakra.frequency)] || 4;
+                const side = i % 2 === 0 ? 'left' : 'right';
+                portal.style.setProperty('--c', data.color);
+                portal.style.setProperty('--pulse', tempo + 's');
+                portal.style.setProperty('--i', i);
+                portal.style.setProperty('--side', side === 'left' ? '-1' : '1');
                 portal.innerHTML = `
-                    <div class="chakra-symbol">${data.symbol}</div>
-                    <div class="chakra-name">${chakra.chakra_name}</div>
-                    <div class="chakra-freq">${chakra.frequency} Hz</div>
-                    <div class="chakra-desc">${chakra.sanskrit} — ${chakra.purpose.substring(0, 50)}...</div>
+                    <div class="orb-ring"></div>
+                    <div class="orb-core">
+                        <div class="chakra-symbol">${data.symbol}</div>
+                        <div class="chakra-name">${chakra.chakra_name}</div>
+                        <div class="chakra-freq">${chakra.frequency} Hz</div>
+                    </div>
+                    <div class="orb-detail">${chakra.sanskrit} · ${chakra.purpose}</div>
                 `;
                 portal.onclick = () => openChakraSpace(key);
                 hub.appendChild(portal);
+                i++;
             }
         }
 
@@ -2511,6 +2724,8 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
 
             document.getElementById('chakraHub').style.display = 'none';
             document.getElementById('chakraSpace').classList.add('active');
+            const dock = document.getElementById('playerDock');
+            if (dock) dock.classList.add('show');
             document.getElementById('backBtn').classList.add('active');
             document.getElementById('discovery-section').style.display = 'block';
 
@@ -2520,15 +2735,38 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
 
             renderVariations(chakraKey, chakra);
             cinematicTransition(chakraKey);
+
+            // Browser Back now returns to the hub instead of leaving the app
+            try { history.pushState({ ssView: 'chakraSpace', chakra: chakraKey }, '', '#chakra-' + chakraKey); } catch (e) {}
         }
 
         function closeChakraSpace() {
             document.getElementById('chakraHub').style.display = 'grid';
             document.getElementById('chakraSpace').classList.remove('active');
+            const dock = document.getElementById('playerDock');
+            if (dock) dock.classList.remove('show');
             document.getElementById('backBtn').classList.remove('active');
             document.getElementById('discovery-section').style.display = 'none';
             document.body.style.background = 'linear-gradient(135deg, #0a0a1a 0%, #1a1a2e 50%, #16213e 100%)';
+            // Only record the hub state if we're not mid-popstate
+            if (suppressPop) { suppressPop = false; }
+            else { try { history.pushState({ ssView: 'hub' }, '', location.pathname + location.search); } catch (e) {} }
         }
+
+        // Browser Back/Forward integration: keep the user inside the app
+        let suppressPop = false;
+        window.addEventListener('popstate', function(ev) {
+            const st = ev.state || {};
+            if (isImmersive) { suppressPop = true; exitImmersive(); try { history.pushState({ ssView: 'immersive' }, '', location.hash || location.pathname); } catch (e) {} return; }
+            if (isPlaying) { suppressPop = true; stopAudio(); }
+            if (st.ssView === 'chakraSpace' && st.chakra && !document.getElementById('chakraSpace').classList.contains('active')) {
+                suppressPop = true;
+                openChakraSpace(st.chakra);
+            } else if (st.ssView !== 'chakraSpace' && document.getElementById('chakraSpace').classList.contains('active')) {
+                suppressPop = true;
+                closeChakraSpace();
+            }
+        });
 
         document.getElementById('backBtn').onclick = closeChakraSpace;
 
@@ -2578,6 +2816,9 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             setupAudio(av);
             updateGalaxyColors();
             updateAlignmentMeter();
+            // Load the chakra's visual world as soon as a variation is chosen —
+            // you should SEE the world before pressing Play, not after.
+            if (useLiveVisuals) loadLiveVisuals(chakraKey);
             document.getElementById('statusBar').textContent = 'Ready. Press Play to begin.';
         }
 
@@ -2746,7 +2987,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
 
             galaxyScene = new THREE.Scene();
             galaxyScene.fog = new THREE.FogExp2(0x000000, 0.0017);
-            
+
             const gw = isImmersive ? window.innerWidth : (container ? container.offsetWidth : 600);
             const gh = isImmersive ? window.innerHeight : 260;
             galaxyCamera = new THREE.PerspectiveCamera(75, gw / gh, 0.1, 2000);
@@ -2771,16 +3012,16 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             filmPass = new THREE.FilmPass(0.25, 0.5, 1024, false);
             filmPass.renderToScreen = true;
             composer.addPass(filmPass);
-            
+
             createGalaxyParticles();
-            
+
             const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
             galaxyScene.add(ambientLight);
-            
+
             const pointLight = new THREE.PointLight(0xffffff, 2.2, 300);
             pointLight.position.set(0, 0, 60);
             galaxyScene.add(pointLight);
-            
+
             const glow = new THREE.Mesh(
                 new THREE.SphereGeometry(6, 32, 32),
                 new THREE.MeshBasicMaterial({
@@ -2794,7 +3035,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             glow.position.set(0, 0, 0);
             galaxyHalo = glow;
             galaxyScene.add(glow);
-            
+
             galaxyRings = [];
             const profile = chakraRitualProfiles[currentChakra] || chakraRitualProfiles.third_eye;
             const ringCount = Math.max(4, profile.ringCount || 5);
@@ -2837,7 +3078,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                     galaxyScene.add(mandala);
                 }
             }
-            
+
             window.addEventListener('resize', function() {
                 const gw = isImmersive ? window.innerWidth : container.offsetWidth;
                 const gh = isImmersive ? window.innerHeight : 260;
@@ -3035,7 +3276,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
         function createBlackHole() {
             if (!galaxyScene) return;
             const color = chakraColors[currentChakra] || chakraColors.third_eye;
-            
+
             const glowGeo = new THREE.SphereGeometry(4.5, 48, 48);
             const glowMat = new THREE.ShaderMaterial({
                 uniforms: {
@@ -3138,7 +3379,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                 const mesh = new THREE.Mesh(geo, mat);
                 mesh.position.set(...s.pos);
                 group.add(mesh);
-                
+
                 const haloGeo = new THREE.SphereGeometry(s.size * 3.5, 16, 16);
                 const haloMat = new THREE.MeshBasicMaterial({
                     color: s.color,
@@ -3334,40 +3575,40 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             const positions = new Float32Array(particleCount * 3);
             const colors = new Float32Array(particleCount * 3);
             const sizes = new Float32Array(particleCount);
-            
+
             const color = chakraColors[currentChakra] || chakraColors.third_eye;
             const accent = new THREE.Color(0xffffff);
             const depthTone = new THREE.Color(0x0b1020);
-            
+
             for (let i = 0; i < particleCount; i++) {
                 const radius = Math.pow(Math.random(), 0.82) * 110;
                 const spinAngle = radius * (0.22 + baseFrequency / 5000);
                 const branchAngle = (i % (5 + Math.round((profile.ringCount || 5) * 0.5))) * ((Math.PI * 2) / (5 + Math.round((profile.ringCount || 5) * 0.5)));
                 const drift = (Math.random() - 0.5) * 10;
-                
+
                 const x = Math.cos(branchAngle + spinAngle) * radius + drift;
                 const y = (Math.random() - 0.5) * 28;
                 const z = Math.sin(branchAngle + spinAngle) * radius + (Math.random() - 0.5) * 12;
-                
+
                 positions[i * 3] = x;
                 positions[i * 3 + 1] = y;
                 positions[i * 3 + 2] = z;
-                
+
                 const mixedColor = color.clone();
                 mixedColor.lerp(accent, 0.35 + Math.random() * 0.35);
                 mixedColor.lerp(depthTone, Math.min(0.75, radius / 160));
-                
+
                 colors[i * 3] = mixedColor.r;
                 colors[i * 3 + 1] = mixedColor.g;
                 colors[i * 3 + 2] = mixedColor.b;
-                
+
                 sizes[i] = 1.2 + Math.random() * 3.2;
             }
-            
+
             geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
             geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
             geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
-            
+
             const material = new THREE.ShaderMaterial({
                 uniforms: {
                     time: { value: 0 },
@@ -3381,7 +3622,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                     uniform float time;
                     uniform float audioLevel;
                     uniform float detail;
-                    
+
                     void main() {
                         vColor = color;
                         vec3 pos = position;
@@ -3397,11 +3638,11 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                 fragmentShader: `
                     varying vec3 vColor;
                     uniform float time;
-                    
+
                     void main() {
                         float dist = length(gl_PointCoord - vec2(0.5));
                         if (dist > 0.5) discard;
-                        
+
                         float alpha = 1.0 - smoothstep(0.0, 0.5, dist);
                         alpha *= 0.85 + 0.15 * sin(time * 2.5);
                         gl_FragColor = vec4(vColor, alpha);
@@ -3412,7 +3653,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                 blending: THREE.AdditiveBlending,
                 depthWrite: false
             });
-            
+
             galaxyParticles = new THREE.Points(geometry, material);
             galaxyScene.add(galaxyParticles);
             galaxyMaterial = material;
@@ -3450,7 +3691,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                 createVolumetricNebula();
             } catch (e) { console.warn('Nebula init error', e); }
         }
- 
+
         // CSS-based fallback visualization when WebGL is unavailable
         let cssVizActive = false;
         function initCSSVisualization() {
@@ -3594,7 +3835,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
 
         function updateGalaxyVisualization() {
             if (!isPlaying || (!galaxyScene && !cssVizActive)) return;
-            
+
             // CSS fallback animation loop
             if (cssVizActive) {
                 const t = performance.now() * 0.001;
@@ -3613,7 +3854,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             const time = performance.now() * 0.001;
             const profile = chakraRitualProfiles[currentChakra] || chakraRitualProfiles.third_eye;
             const breathCycle = (Math.sin(time * (profile.breathRate || 1.0)) + 1) * 0.5;
-            
+
             let audioLevel = 0;
             if (audioanalyzer) {
                 audioDataArray = new Uint8Array(audioanalyzer.frequencyBinCount);
@@ -3638,7 +3879,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             } catch(e) { /* ignore fps guard failures */ }
 
             updateAlignmentMeter();
-            
+
             if (galaxyMaterial) {
             galaxyMaterial.uniforms.time.value = time;
             galaxyMaterial.uniforms.audioLevel.value = audioLevel;
@@ -3668,7 +3909,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                 galaxyHalo.scale.setScalar((1 + audioLevel * 1.6 + breathCycle * 0.8) * (profile.focusSize || 1));
                 galaxyHalo.material.opacity = 0.55 + audioLevel * 0.45 + breathCycle * 0.18;
             }
-            
+
             if (galaxyRings.length) {
                 galaxyRings.forEach((ring, index) => {
                     ring.rotation.x += (ring.userData.baseSpeed || (0.003 + index * 0.001)) * (0.7 + breathCycle * 1.4);
@@ -3677,7 +3918,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                     ring.material.opacity = Math.min(0.9, 0.08 + audioLevel * (0.36 + index * 0.08) + breathCycle * 0.18);
                 });
             }
-            
+
             if (galaxyParticles) {
                 galaxyParticles.rotation.y += (0.003 + audioLevel * 0.028) * (0.9 + profile.drift * 0.4);
                 galaxyParticles.rotation.x += (0.0009 + audioLevel * 0.015) * (0.8 + breathCycle * 0.7);
@@ -3689,7 +3930,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                 galaxyClouds.rotation.x += 0.0002 + breathCycle * 0.0007;
                 galaxyClouds.material.opacity = Math.max(0.02, 0.05 + audioLevel * 0.12 + breathCycle * 0.12);
             }
-            
+
             const chakra = sessions[currentChakra] || { frequency: 528 };
             const baseFrequency = chakra.frequency || 528;
             const driftDepth = 2.8 + baseFrequency / 350;
@@ -3730,15 +3971,15 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             updateBlackHole(time, audioLevel);
             updateOrionBelt(time);
             updatePortals(time);
-            
+
             if (milkyWay) {
                 milkyWay.rotation.y += 0.00025;
             }
-            
+
             if (bloomPass) {
                 bloomPass.strength = 1.05 + audioLevel * 1.2 + (alignmentEma || 0) / 180;
             }
-            
+
             composer.render();
             galaxyAnimationId = requestAnimationFrame(updateGalaxyVisualization);
         }
@@ -3978,10 +4219,11 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                 setupAudioanalyzer();
             }
 
-            if (!galaxyScene) {
+            if (useLiveVisuals) {
+                const needsVisual = !liveVisualsFrame || liveVisualsFrame.dataset.chakra !== currentChakra || !liveVisualsFrame.src || liveVisualsFrame.src === 'about:blank';
+                if (needsVisual) loadLiveVisuals(currentChakra);
+            } else if (!galaxyScene) {
                 initGalaxyVisualization();
-            } else if (useLiveVisuals && liveVisualsFrame) {
-                loadLiveVisuals(currentChakra);
             }
             updateGalaxyColors();
 
@@ -3989,7 +4231,9 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             if (playPromise !== undefined) {
                 playPromise.then(() => {
                     isPlaying = true;
-                    document.getElementById('playBtn').textContent = '⏸ Pause';
+                    document.getElementById('playBtn').textContent = '▶ Playing';
+                    const pauseBtn = document.getElementById('pauseBtn');
+                    if (pauseBtn) pauseBtn.textContent = '⏸ Pause';
                     document.getElementById('statusBar').textContent = 'Playing... Breathe slowly. (6s in, 6s out)';
                     document.body.classList.add('temple-active');
                     updateGalaxyVisualization();
@@ -4016,7 +4260,9 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
         const vizVideo = document.getElementById('vizVideo') || null;
         const vizSource = document.getElementById('vizSource') || null;
         const liveVisualsFrame = document.getElementById('liveVisualsFrame') || null;
-        const useLiveVisuals = true; // Use live 4K AI procedural visuals by default
+        let useLiveVisuals = true;
+        let liveVisualsReady = false;
+        let liveVisualsHealthTimer = null;
 
         function stopAudio() {
             AudioEngine.stopSessionClock();
@@ -4033,6 +4279,8 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             const text = document.getElementById('alignmentText');
             if (text) text.textContent = 'Awaiting signal / breath pattern';
             document.getElementById('playBtn').textContent = '▶ Start Session';
+            const pauseBtnReset = document.getElementById('pauseBtn');
+            if (pauseBtnReset) pauseBtnReset.textContent = '⏸ Pause';
             document.getElementById('statusBar').textContent = 'Session ended. Sit quietly for 3 minutes.';
             if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
             if (vizVideo) vizVideo.pause();
@@ -4065,7 +4313,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                     if (node.material && node.material.color && (node.isMesh || node.isPoints)) node.material.color.lerp(color, 0.18);
                 });
             }
-            
+
             // Update background
             const container = document.querySelector('.viz-container');
             if (container) {
@@ -4076,8 +4324,11 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
         // Immersive / Fullscreen controls
         function enterImmersive() {
             const container = document.getElementById('vizContainer') || document.querySelector('.viz-container');
+            if (isImmersive) return;
             isImmersive = true;
             if (container) container.classList.add('immersive');
+            // Browser Back exits immersive instead of leaving the app
+            try { history.pushState({ ssView: 'immersive' }, '', '#immersive'); } catch (e) {}
             // Request fullscreen if available
             try {
                 const el = container || document.documentElement;
@@ -4106,6 +4357,7 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
 
         function exitImmersive() {
             const container = document.getElementById('vizContainer') || document.querySelector('.viz-container');
+            if (!isImmersive) return;
             isImmersive = false;
             if (container) container.classList.remove('immersive');
 
@@ -4134,6 +4386,17 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             } catch(e) { /* ignore */ }
         }
 
+        function syncFullscreenState() {
+            const container = document.getElementById('vizContainer') || document.querySelector('.viz-container');
+            const fullscreenElement = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+            if (!fullscreenElement && isImmersive) {
+                isImmersive = false;
+                if (container) container.classList.remove('immersive');
+            }
+            const button = document.getElementById('fullscreenBtn');
+            if (button) button.textContent = isImmersive ? 'Exit Fullscreen' : '⤢ Fullscreen';
+        }
+        ['fullscreenchange', 'webkitfullscreenchange', 'MSFullscreenChange'].forEach(eventName => document.addEventListener(eventName, syncFullscreenState));
         function togglePlay() {
             if (document.hidden) return;
             if (isPlaying) {
@@ -4143,22 +4406,52 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
                 isPlaying = false;
                 const playBtn = document.getElementById('playBtn');
                 if (playBtn) playBtn.textContent = '▶ Resume';
+                const pauseBtn = document.getElementById('pauseBtn');
+                if (pauseBtn) pauseBtn.textContent = '⏸ Paused';
+                AudioEngine.stopSessionClock();
                 const statusBar = document.getElementById('statusBar');
                 if (statusBar) statusBar.textContent = 'Paused. Tap Resume to continue.';
             } else {
-                startAudio();
+                // Auto-select the first playable variation if the user hasn't chosen one
+                if (!currentSession || !currentSession.audio) {
+                    const chakra = sessions[currentChakra];
+                    if (chakra && chakra.audio_variations) {
+                        const sorted = [...chakra.audio_variations].filter(a => !a.skipped).sort((a, b) => a.variation - b.variation);
+                        if (sorted.length) {
+                            selectVariation(currentChakra, sorted[0].variation);
+                        }
+                    }
+                }
+                if (currentSession && currentSession.audio) {
+                    startAudio();
+                } else {
+                    const sb = document.getElementById('statusBar');
+                    if (sb) sb.textContent = 'Loading sessions… tap Play again in a moment.';
+                    setTimeout(() => { loadSessions().then(() => togglePlay()); }, 1200);
+                }
             }
         }
 
         const playBtn = document.getElementById('playBtn');
         const stopBtn = document.getElementById('stopBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
                 const fullscreenBtn = document.getElementById('fullscreenBtn');
-        
+
                 playBtn.addEventListener('click', togglePlay);
                 playBtn.addEventListener('touchstart', function(e) {
                     e.preventDefault();
                     togglePlay();
                 });
+                if (pauseBtn) {
+                    pauseBtn.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        if (isPlaying) togglePlay();
+                    });
+                    pauseBtn.addEventListener('touchstart', function(e) {
+                        e.preventDefault();
+                        if (isPlaying) togglePlay();
+                    });
+                }
                 stopBtn.addEventListener('click', stopAudio);
                 stopBtn.addEventListener('touchstart', function(e) {
                     e.preventDefault();
@@ -4250,47 +4543,60 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
 
         function loadLiveVisuals(chakraKey) {
             const liveFrame = document.getElementById('liveVisualsFrame');
-            if (!liveFrame) return;
+            if (!liveFrame || !useLiveVisuals) return;
             const chakra = sessions[chakraKey] || { frequency: 528, name: 'Heart' };
             const freq = chakra.frequency || 528;
+            if (liveFrame.dataset.chakra === chakraKey && liveFrame.src && liveFrame.src !== 'about:blank') {
+                updateLiveVisualsForChakra(chakraKey);
+                return;
+            }
             const seed = Math.random() * 10000;
             const url = `/src/web/live_visuals/index.html?freq=${freq}&chakra=${encodeURIComponent(chakraKey || 'heart')}&seed=${seed.toFixed(4)}`;
             console.info('[viz] loadLiveVisuals ->', url);
             liveFrame.setAttribute('data-src', url);
+            liveFrame.dataset.chakra = chakraKey || 'heart';
             liveFrame.classList.add('active');
             liveFrame.style.display = 'block';
             liveFrame.classList.remove('errored');
-            const onError = () => {
+            liveVisualsReady = false;
+            if (liveVisualsHealthTimer) clearTimeout(liveVisualsHealthTimer);
+            liveFrame.onerror = () => {
                 console.warn('[viz] live visuals iframe error', url);
                 liveFrame.classList.add('errored');
                 liveFrame.src = 'about:blank';
                 const fallback = document.getElementById('liveVisualsFallback');
                 if (fallback) fallback.style.display = 'flex';
             };
-            const onLoaded = () => {
-                console.info('[viz] live visuals iframe loaded', url);
-                liveFrame.classList.remove('errored');
-                const fallback = document.getElementById('liveVisualsFallback');
-                if (fallback) fallback.style.display = 'none';
-            };
-            liveFrame.removeEventListener('error', onError);
-            liveFrame.removeEventListener('load', onLoaded);
-            liveFrame.addEventListener('error', onError, { once: true });
-            liveFrame.addEventListener('load', onLoaded, { once: true });
+            liveFrame.onload = () => console.info('[viz] live visuals shell loaded', url);
             liveFrame.src = url;
+            liveVisualsHealthTimer = setTimeout(() => {
+                if (!liveVisualsReady && liveFrame.dataset.chakra === (chakraKey || 'heart')) liveFrame.onerror();
+            }, 8000);
             if (vizVideo) vizVideo.classList.remove('active');
             if (canvas) canvas.style.display = 'none';
         }
-
         function stopLiveVisuals() {
             const liveFrame = document.getElementById('liveVisualsFrame');
             if (liveFrame) {
                 liveFrame.src = 'about:blank';
                 liveFrame.classList.remove('active');
                 liveFrame.removeAttribute('data-src');
+                liveFrame.removeAttribute('data-chakra');
+                liveVisualsReady = false;
+                if (liveVisualsHealthTimer) clearTimeout(liveVisualsHealthTimer);
             }
         }
 
+        window.addEventListener('message', function(event) {
+            if (event.origin !== location.origin || !event.data || event.data.type !== 'live-visuals-ready') return;
+            const liveFrame = document.getElementById('liveVisualsFrame');
+            if (!liveFrame || event.source !== liveFrame.contentWindow) return;
+            liveVisualsReady = true;
+            if (liveVisualsHealthTimer) clearTimeout(liveVisualsHealthTimer);
+            const fallback = document.getElementById('liveVisualsFallback');
+            if (fallback) fallback.style.display = 'none';
+            updateLiveVisualsForChakra(currentChakra);
+        });
         function updateLiveVisualsForChakra(chakraKey) {
             const liveFrame = document.getElementById('liveVisualsFrame');
             if (!liveFrame || !liveFrame.contentWindow) return;
@@ -4384,8 +4690,14 @@ The 7 scrolls are the 7 gates are the 7 principles are the 7 frequency anchors. 
             deferredPrompt = e;
         });
 
+        // Disallow stale offline caching in development. The app is served locally
+        // and should always fetch the newest version instead of reusing a frozen page.
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('sw.js').catch(() => {});
+            navigator.serviceWorker.getRegistrations().then(function(registrations) {
+                return Promise.all(registrations.map(function(registration) {
+                    return registration.unregister();
+                }));
+            }).catch(() => {});
         }
 
         // God-tier audio feedback

@@ -49,6 +49,7 @@ FILES = [
     ("whitepaper-submission/WHITEPAPER.md",        "whitepaper/WHITEPAPER.md"),
     ("whitepaper-submission/EVIDENCE_INDEX.md",    "whitepaper/EVIDENCE_INDEX.md"),
     ("whitepaper-submission/DISCOVERY.md",         "whitepaper/DISCOVERY.md"),
+    ("whitepaper-submission/PROVENANCE.md",        "whitepaper/PROVENANCE.md"),
     ("whitepaper-submission/PRIOR_ART.md",         "whitepaper/PRIOR_ART.md"),
     ("whitepaper-submission/SHA256SUMS",           "whitepaper/SHA256SUMS"),
     # validation suite (layer 1 + layer 2) + shared ontology module
@@ -83,6 +84,8 @@ FILES = [
       "corpora/raw/dead_sea_scrolls.txt"),
     ("bible-analysis/nag_hammadi.txt",
       "corpora/raw/nag_hammadi.txt"),
+    ("bible-analysis/cleaning_report.json",
+      "results/cleaning_report.json"),
     # concept network frontier
     ("build_graph.py",          "code/build_graph.py"),
     ("concept_graph.html",      "results/concept_graph.html"),
@@ -170,6 +173,8 @@ def main():
                 "research/pillars/pillar4_frequency_principles/outputs/": "results/",
                 "research/pillars/pillar2_ai_pattern/outputs/": "results/",
                 "meditation-app/outputs/": "results/",
+                "bible-analysis/outputs/": "results/bible_analysis_outputs/",
+                "bible-analysis/": "results/",
             }
             for k, v in alt.items():
                 if rel.startswith(k):

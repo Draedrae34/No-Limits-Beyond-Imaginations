@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE RESURRECTION PROTOCOL — NLBL</title>
+<style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html,body { width:100%; height:100%; background:#000; overflow:hidden; font-family:'Segoe UI',sans-serif; }
+    #stage { position:fixed; inset:0; display:block; }
+    #audio { display:none; }
+    #ui {
+        position:fixed; inset:auto 0 0 0; padding:18px 24px;
+        display:flex; gap:14px; align-items:center; z-index:10;
+        background:linear-gradient(transparent, rgba(0,0,0,.75));
+        transition:opacity .6s; opacity:1;
+    }
+    #ui.hidden { opacity:0; pointer-events:none; }
+    .btn {
+        background:rgba(140,80,255,.18); border:1px solid rgba(168,120,255,.55);
+        color:#e8dcff; padding:10px 22px; border-radius:24px; cursor:pointer;
+        font-size:.95rem; letter-spacing:.08em; backdrop-filter:blur(6px);
+    }
+    .btn:hover { background:rgba(140,80,255,.32); }
+    #bar { flex:1; height:4px; background:rgba(255,255,255,.15); border-radius:2px; cursor:pointer; position:relative; }
+    #prog { position:absolute; left:0; top:0; bottom:0; width:0%; background:linear-gradient(90deg,#8a2be2,#00bfff); border-radius:2px; }
+    #caption {
+        position:fixed; left:6%; right:6%; bottom:14%; z-index:5; text-align:center;
+        color:#fff; font-size:clamp(1rem,2.4vw,1.7rem); line-height:1.5;
+        text-shadow:0 2px 14px rgba(0,0,0,.9), 0 0 32px rgba(140,80,255,.55);
+        letter-spacing:.03em; pointer-events:none; transition:opacity .4s; opacity:0;
+    }
+    #caption.show { opacity:1; }
+    #caption .movement {
+        display:block; font-size:.62em; letter-spacing:.35em; color:#b78cff;
+        text-transform:uppercase; margin-bottom:.55em; opacity:.85;
+    }
+    #sceneName {
+        position:fixed; top:20px; left:24px; z-index:5; color:rgba(232,220,255,.55);
+        font-size:.72rem; letter-spacing:.4em; text-transform:uppercase; pointer-events:none;
+    }
+    #titleCard {
+        position:fixed; inset:0; z-index:20; display:flex; flex-direction:column;
+        justify-content:center; align-items:center; background:#000; color:#fff;
+        text-align:center; gap:26px; transition:opacity 1.2s;
+    }
+    #titleCard.gone { opacity:0; pointer-events:none; }
+    #titleCard h1 {
+        font-size:clamp(2rem,7vw,5.5rem); font-weight:900; letter-spacing:.14em;
+        background:linear-gradient(180deg,#fff,#b78cff 55%,#5a2ea6);
+        -webkit-background-clip:text; background-clip:text; color:transparent;
+    }
+    #titleCard p { letter-spacing:.5em; color:#9d8ac0; font-size:.85rem; text-transform:uppercase; }
+    #titleCard .btn { font-size:1.05rem; padding:14px 44px; }
+    #brand {
+        position:fixed; inset:0; z-index:15; display:flex; flex-direction:column;
+        justify-content:center; align-items:center; gap:18px; pointer-events:none; opacity:0;
+        transition:opacity 1.6s;
+    }
+    #brand.show { opacity:1; }
+    #brand h2 {
+        font-size:clamp(2.4rem,9vw,7rem); font-weight:900; letter-spacing:.22em;
+        color:#f5f0ff;
+        text-shadow:0 0 22px rgba(168,120,255,.9), 0 0 70px rgba(90,46,166,.8),
+                    0 2px 0 rgba(255,255,255,.25), 0 -2px 0 rgba(0,0,0,.5);
+    }
+    #brand span { letter-spacing:.55em; color:#cbb6ff; font-size:clamp(.7rem,1.6vw,1rem); text-transform:uppercase; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<audio id="audio" src="track.m4a" preload="auto"></audio>
+
+<div id="titleCard">
+    <h1>THE RESURRECTION PROTOCOL</h1>
+    <p>UNTOUCHABLE FREQUENCY &middot; AUNDRAE GILES &middot; NLBL</p>
+    <button class="btn" id="beginBtn">▶ Begin</button>
+</div>
+
+<div id="caption"></div>
+<div id="sceneName"></div>
+<div id="brand"><h2>NLBL</h2><span>No Limits Beyond Limitations</span></div>
+
+<div id="ui">
+    <button class="btn" id="playBtn">⏸ Pause</button>
+    <div id="bar"><div id="prog"></div></div>
+    <button class="btn" id="fsBtn">⤢</button>
+</div>
+
+<script>
+(function(){
+'use strict';
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const audio = document.getElementById('audio');
+const caption = document.getElementById('caption');
+const sceneName = document.getElementById('sceneName');
+const brand = document.getElementById('brand');
+const ui = document.getElementById('ui');
+
+// Scene boundaries in seconds (nominal 10:30 master). Scaled to real audio duration on load.
+const NOMINAL = 630;
+const SCENES = [
+    { t0: 0,   t1: 150, name: 'I · The Empty Room',  end: 'shatter' },
+    { t0: 150, t1: 330, name: 'II · The Earthquake',  end: 'phoenix' },
+    { t0: 330, t1: 465, name: 'III · The Vow',        end: 'temple'  },
+    { t0: 465, t1: 630, name: 'IV · The Apex',        end: 'apex'    }
+];
+// scaled at runtime
+let scale = 1;
+
+// Key lyric cues [time, movement label, line]. Nominal seconds.
+const LYRICS = [
+    [6,  'I','They thought the silence meant the story was over.'],
+    [20, 'I','They thought the smoke meant the fire burned everything down to dust.'],
+    [34, 'I','They didn\'t know it was just clearing the soil.'],
+    [48, 'I','I watched the old self burn right down to the floorboards'],
+    [60, 'I','Carrying a heavy heart loaded with a thousand swords'],
+    [78, 'I','Every single scar a reminder of the battles won'],
+    [92, 'I','Standing in the shadows waiting for a brand new sun'],
+    [112,'I','They whispered in the corners that my time had come and gone'],
+    [126,'I','Didn\'t know the darkest night is right before the dawn'],
+    [140,'I','Can you feel the ground shaking underneath your feet?'],
+    [148,'I','Now watch a living legend step straight onto the throne!'],
+    [152,'II','Yeah! The resurrection protocol is active in the room!'],
+    [166,'II','Turning every single coffin into launching pads and tombs!'],
+    [186,'II','You can\'t cage a spirit that was built to break the chains!'],
+    [204,'II','No Limits Beyond Limitations — print it on the chest!'],
+    [230,'II','Look at where we started, look at where we headed now!'],
+    [252,'II','I took the pain and turned it into platinum and gold'],
+    [268,'II','Purple lightning flashing through the fabric of the night'],
+    [292,'II','Every single frequency aligned inside the spine'],
+    [306,'II','Turning bitter water into consecrated wine!'],
+    [312,'II','We rise from the ash! Burn the old script, turn the trauma into cash!'],
+    [322,'II','Resurrection protocol, written in the stars!'],
+    [334,'III','Strip away the noise. Strip away the lights.'],
+    [346,'III','When the room goes quiet, it\'s just you and the truth.'],
+    [364,'III','The fire wasn\'t sent to destroy us.'],
+    [376,'III','It was sent to burn away everything that wasn\'t real.'],
+    [392,'III','Every betrayal, every sleepless night — it was all forging the armor.'],
+    [406,'III','We\'re not running from our history anymore. We\'re wearing it.'],
+    [470,'IV','Now the armor\'s locked in, golden crown upon the brow!'],
+    [484,'IV','Every single chakra spinning brighter than the sun!'],
+    [502,'IV','From the depths of the abyss straight into the stratosphere!'],
+    [522,'IV','NLBL forever — etched in cosmic stone!'],
+    [540,'IV','For the kids, for the legacy, for everyone who bled!'],
+    [556,'IV','We rise from the ash! Rise from the ash!'],
+    [570,'IV','When the empire rises, nothing ever brings it down!'],
+    [596,'IV','No limits. Beyond limitations.'],
+    [612,'IV','We set the bar. They can\'t touch this. Done deal.']
+];
+
+let W=0, H=0, DPR=1;
+function resize(){
+    DPR = Math.min(window.devicePixelRatio||1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W*DPR; canvas.height = H*DPR;
+    canvas.style.width = W+'px'; canvas.style.height = H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize', resize); resize();
+
+// Audio-reactive analyser
+let actx=null, analyser=null, freq=null;
+function initAudioGraph(){
+    try{
+        actx = new (window.AudioContext||window.webkitAudioContext)();
+        const src = actx.createMediaElementSource(audio);
+        analyser = actx.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.82;
+        src.connect(analyser); analyser.connect(actx.destination);
+        freq = new Uint8Array(analyser.frequencyBinCount);
+    }catch(e){ analyser=null; }
+}
+let bass=0, mids=0, highs=0;
+function sampleAudio(){
+    if(!analyser){ bass=mids=highs=0; return; }
+    analyser.getByteFrequencyData(freq);
+    let b=0,c=0; for(let i=1;i<8;i++){ b+=freq[i]; c++; }
+    bass = c? b/c/255 : 0;
+    let m=0; c=0; for(let i=10;i<40;i++){ m+=freq[i]; c++; }
+    mids = c? m/c/255 : 0;
+    let h=0; c=0; for(let i=60;i<160;i++){ h+=freq[i]; c++; }
+    highs = c? h/c/255 : 0;
+}
+
+// ---- Shared helpers ----
+function rgba(r,g,b,a){ return 'rgba('+r+','+g+','+b+','+a+')'; }
+let dust=[], shards=[], sparks=[], memories=[], rings=[], portals=[], flash=0, shake=0;
+function rand(a,b){ return a+Math.random()*(b-a); }
+
+function sceneAt(t){
+    const s = t/scale; // nominal seconds
+    for(let i=SCENES.length-1;i>=0;i--) if(s>=SCENES[i].t0) return SCENES[i];
+    return SCENES[0];
+}
+
+// Starfield reused across scenes
+const stars = [];
+for(let i=0;i<260;i++) stars.push({x:Math.random(),y:Math.random(),z:rand(.3,1),tw:rand(0,Math.PI*2)});
+
+// ==================== SCENE 1: HOURGLASS ====================
+let hourglassBroken=false, crackLevel=0, dustSpawned=false;
+function drawScene1(t, t01){
+    // void background
+    const g = ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.7);
+    g.addColorStop(0,'#0d0716'); g.addColorStop(1,'#000');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    drawStars(0.35);
+
+    const cx=W/2, cy=H/2;
+    const shatterAt = 0.82; // last 18% of scene
+    if(t01 > shatterAt && !hourglassBroken){ hourglassBroken=true; }
+    if(!hourglassBroken){
+        crackLevel = Math.min(1, t01/shatterAt);
+        drawHourglass(cx, cy, crackLevel, t);
+        // sparse falling dust inside
+        if(Math.random()<0.25) dust.push({x:cx+rand(-8,8), y:cy-20, vy:rand(.3,.9), vx:rand(-.15,.15), life:1, hue:270, s:rand(.6,1.6)});
+        if(crackLevel>0.5 && Math.random()<crackLevel*0.4)
+            shards.push({x:cx+rand(-40,40), y:cy+rand(-60,60), vx:rand(-.4,.4), vy:rand(-.3,.3), r:rand(1,3), life:1});
+    } else {
+        // burst of violet stardust
+        if(!dustSpawned){
+            for(let i=0;i<420;i++){
+                const a=rand(0,Math.PI*2), sp=rand(1,7);
+                dust.push({x:cx, y:cy, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, life:1, hue:rand(255,295), s:rand(1,3)});
+            }
+            dustSpawned=true; flash=0.9;
+        }
+        drawDust(0.988);
+    }
+    drawShards(0.985);
+    // vignette
+    vignette(0.55);
+}
+
+function drawHourglass(cx,cy,crack,t){
+    const w=Math.min(W,H)*0.22, h=w*1.35;
+    ctx.save(); ctx.translate(cx, cy+Math.sin(t*0.7)*6); ctx.rotate(Math.sin(t*0.25)*0.03);
+    // frame
+    ctx.strokeStyle='#8a6a3a'; ctx.lineWidth=Math.max(2,w*0.03);
+    ctx.shadowColor='rgba(190,140,60,.5)'; ctx.shadowBlur=18;
+    ctx.beginPath();
+    ctx.moveTo(-w/2,-h/2); ctx.lineTo(w/2,-h/2);
+    ctx.moveTo(-w/2, h/2); ctx.lineTo(w/2, h/2);
+    ctx.moveTo(-w/2,-h/2); ctx.quadraticCurveTo(0,-h*0.30,-w/2,-h/2);
+    ctx.stroke();
+    // glass bulbs
+    ctx.shadowBlur=0;
+    const grad=ctx.createLinearGradient(0,-h/2,0,h/2);
+    grad.addColorStop(0,'rgba(220,200,255,.14)'); grad.addColorStop(1,'rgba(120,80,200,.10)');
+    ctx.fillStyle=grad;
+    ctx.beginPath();
+    ctx.moveTo(-w/2,-h/2); ctx.quadraticCurveTo(-w*0.05,0,-w/2,h/2);
+    ctx.lineTo(w/2,h/2); ctx.quadraticCurveTo(w*0.05,0,w/2,-h/2);
+    ctx.closePath(); ctx.fill();
+    // sand pile bottom
+    ctx.fillStyle='rgba(190,150,90,.75)';
+    ctx.beginPath();
+    ctx.moveTo(-w*0.36,h/2); ctx.lineTo(w*0.36,h/2);
+    ctx.lineTo(0, h*0.34); ctx.closePath(); ctx.fill();
+    // falling grain
+    ctx.fillRect(-1.5, -h*0.05 + ((t*40)%40), 3, 5);
+    // cracks
+    if(crack>0){
+        ctx.strokeStyle=rgba(255,240,255, .25+crack*.5); ctx.lineWidth=1;
+        const n= Math.floor(crack*22);
+        for(let i=0;i<n;i++){
+            const a=(i*2.399)%Math.PI*2, r0=w*0.05, r1=w*(0.1+0.42*((i*37)%100)/100);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a)*r0, Math.sin(a)*r0*1.2);
+            ctx.lineTo(Math.cos(a)*r1, Math.sin(a)*r1*1.2);
+            ctx.stroke();
+        }
+        // glow intensifies
+        ctx.shadowColor='rgba(190,120,255,'+(crack*0.9)+')'; ctx.shadowBlur=60;
+        ctx.fillStyle=rgba(200,140,255,crack*0.12);
+        ctx.beginPath(); ctx.arc(0,0,w*0.5,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+}
+
+function drawDust(fade){
+    for(let i=dust.length-1;i>=0;i--){
+        const p=dust[i];
+        p.x+=p.vx; p.y+=p.vy; p.vy+=0.015; p.life*=fade;
+        if(p.life<0.03){ dust.splice(i,1); continue; }
+        ctx.fillStyle='hsla('+p.hue+',90%,65%,'+p.life+')';
+        ctx.beginPath(); ctx.arc(p.x,p.y,p.s*p.life,0,Math.PI*2); ctx.fill();
+    }
+}
+function drawShards(fade){
+    for(let i=shards.length-1;i>=0;i--){
+        const s=shards[i];
+        s.x+=s.vx; s.y+=s.vy; s.vy+=0.02; s.life*=fade;
+        if(s.life<0.05){ shards.splice(i,1); continue; }
+        ctx.strokeStyle='rgba(230,215,255,'+s.life*.8+')';
+        ctx.strokeRect(s.x,s.y,s.r*2,s.r*2);
+    }
+}
+
+// ==================== SCENE 2: PHOONIX & PORTALS ====================
+let phoenixBorn=false, wingT=0, portalSpawn=0;
+function drawScene2(t, t01){
+    const g=ctx.createRadialGradient(W/2,H*0.55,0,W/2,H*0.55,Math.max(W,H)*.75);
+    g.addColorStop(0,'#160a26'); g.addColorStop(.6,'#06020e'); g.addColorStop(1,'#000');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    drawStars(0.55);
+    const cx=W/2, cy=H*0.55;
+
+    if(!phoenixBorn){ phoenixBorn=true;
+        for(let i=0;i<260;i++){ const a=rand(0,Math.PI*2), sp=rand(2,10);
+            sparks.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:1,hue:rand(265,300)});}
+        flash=1;
+    }
+    wingT+=0.045+bass*0.16;
+
+    // Portals — neon-violet nebula rings behind phoenix
+    portalSpawn += 0.012;
+    if(portals.length<5 && Math.random()<0.05)
+        portals.push({x:rand(W*.15,W*.85), y:rand(H*.2,H*.7), r:0, mr:rand(60,170), a:rand(0,Math.PI*2), hue:rand(255,290)});
+    for(let i=portals.length-1;i>=0;i--){
+        const p=portals[i]; p.r+= (p.mr-p.r)*0.02; p.a+=0.004;
+        if(Math.random()<0.4) portals[i].r = p.mr;
+        ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a);
+        for(let ring=0;ring<3;ring++){
+            ctx.strokeStyle='hsla('+(p.hue+ring*8)+',95%,60%,'+(0.14-ring*0.04+bass*0.2)+')';
+            ctx.lineWidth=2+ring;
+            ctx.beginPath(); ctx.ellipse(0,0,p.r+ring*9,(p.r+ring*9)*0.62,0,0,Math.PI*2); ctx.stroke();
+        }
+        // nebula fill
+        const ng=ctx.createRadialGradient(0,0,0,0,0,p.r);
+        ng.addColorStop(0,'hsla('+p.hue+',90%,55%,.10)');
+        ng.addColorStop(1,'transparent');
+        ctx.fillStyle=ng; ctx.beginPath(); ctx.arc(0,0,p.r,0,Math.PI*2); ctx.fill();
+        ctx.restore();
+    }
+
+    drawPhoenix(cx, cy, wingT, t01);
+
+    // lightning arcs on beats
+    if(bass>0.62 && Math.random()<0.5){
+        const ax=cx+rand(-W*0.3,W*0.3), ay=cy+rand(-H*0.3,H*0.15);
+        lightning(ax,ay, ax+rand(-140,140), ay+rand(-90,90), 'hsla(268,100%,75%,.9)');
+    }
+    // sparks
+    for(let i=sparks.length-1;i>=0;i--){
+        const s=sparks[i]; s.x+=s.vx; s.y+=s.vy; s.vx*=0.985; s.vy*=0.985; s.life*=0.985;
+        if(s.life<0.04){sparks.splice(i,1);continue;}
+        ctx.fillStyle='hsla('+s.hue+',95%,68%,'+s.life+')';
+        ctx.beginPath(); ctx.arc(s.x,s.y,2.2*s.life,0,Math.PI*2); ctx.fill();
+    }
+    vignette(0.4);
+    if(shake>0) { shake*=0.9; ctx.setTransform(DPR,0,0,DPR,rand(-6,6)*shake*DPR,rand(-6,6)*shake*DPR); }
+}
+
+function drawPhoenix(cx,cy,wt,t01){
+    const rise = Math.min(1, t01*2.2);
+    const y = cy + (1-rise)*H*0.25;
+    const scale = Math.min(W,H)*0.00075*(1+ bass*0.08);
+    ctx.save(); ctx.translate(cx, y); ctx.scale(scale, scale);
+    const flap = Math.sin(wt)*0.5;
+    const pulse = 0.8 + bass*0.5;
+
+    // aura
+    const ag=ctx.createRadialGradient(0,0,0,0,0,340*pulse);
+    ag.addColorStop(0,'rgba(168,85,247,.28)'); ag.addColorStop(.5,'rgba(0,191,255,.10)'); ag.addColorStop(1,'transparent');
+    ctx.fillStyle=ag; ctx.beginPath(); ctx.arc(0,0,340*pulse,0,Math.PI*2); ctx.fill();
+
+    // wings
+    for(const dir of [-1,1]){
+        ctx.save(); ctx.scale(dir,1); ctx.rotate(flap*0.35);
+        for(let f=0;f<9;f++){
+            const spread=f/8;
+            ctx.beginPath();
+            ctx.moveTo(18,-10);
+            ctx.quadraticCurveTo(60+spread*180, -40-spread*90 - flap*36*(1-spread),
+                                 95+spread*235, 24+spread*60 - flap*30*(1-spread));
+            ctx.quadraticCurveTo(60+spread*150, -6, 18, 8);
+            ctx.closePath();
+            const wg=ctx.createLinearGradient(0,-40,220,60);
+            wg.addColorStop(0,'rgba(190,120,255,'+(0.9-spread*0.5)+')');
+            wg.addColorStop(1,'rgba(0,191,255,'+(0.65-spread*0.5)+')');
+            ctx.fillStyle=wg;
+            ctx.shadowColor='rgba(168,85,247,.9)'; ctx.shadowBlur=26;
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+    // body
+    ctx.shadowColor='rgba(220,180,255,1)'; ctx.shadowBlur=44;
+    const bg=ctx.createLinearGradient(0,-46,0,66);
+    bg.addColorStop(0,'#e8d5ff'); bg.addColorStop(.55,'#a855f7'); bg.addColorStop(1,'#4b0082');
+    ctx.fillStyle=bg;
+    ctx.beginPath();
+    ctx.moveTo(0,-58);
+    ctx.bezierCurveTo(20,-40, 22,10, 10,54);
+    ctx.bezierCurveTo(4,70, -4,70, -10,54);
+    ctx.bezierCurveTo(-22,10, -20,-40, 0,-58);
+    ctx.fill();
+    // head + beak
+    ctx.beginPath(); ctx.arc(0,-62,15,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#ffd166';
+    ctx.beginPath(); ctx.moveTo(12,-64); ctx.lineTo(34,-58); ctx.lineTo(12,-54); ctx.closePath(); ctx.fill();
+    // tail plumes
+    for(let tp=0;tp<5;tp++){
+        const off=(tp-2)*14;
+        ctx.strokeStyle='hsla('+(275+tp*8)+',95%,70%,.8)'; ctx.lineWidth=3.5;
+        ctx.beginPath(); ctx.moveTo(0,50);
+        ctx.quadraticCurveTo(off*2.4, 120+tp*14, off*3.4, 190+tp*20 - flap*12);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function lightning(x1,y1,x2,y2,style){
+    ctx.strokeStyle=style; ctx.lineWidth=2;
+    ctx.shadowColor='rgba(168,85,247,.9)'; ctx.shadowBlur=14;
+    ctx.beginPath(); ctx.moveTo(x1,y1);
+    const seg=6;
+    for(let i=1;i<seg;i++){
+        const tt=i/seg;
+        ctx.lineTo(x1+(x2-x1)*tt+rand(-18,18), y1+(y2-y1)*tt+rand(-18,18));
+    }
+    ctx.lineTo(x2,y2); ctx.stroke(); ctx.shadowBlur=0;
+}
+
+// ==================== SCENE 3: TEMPLE & ROSE ====================
+function drawScene3(t, t01){
+    ctx.fillStyle='#030109'; ctx.fillRect(0,0,W,H);
+    drawStars(0.16);
+    const cx=W/2, cy=H*0.55;
+
+    // temple arch silhouette
+    ctx.strokeStyle='rgba(120,90,180,.28)'; ctx.lineWidth=3;
+    const tw=Math.min(W,H)*0.5, th=Math.min(W,H)*0.62;
+    ctx.beginPath();
+    ctx.moveTo(cx-tw/2, cy+th/2); ctx.lineTo(cx-tw/2, cy-th*0.15);
+    ctx.quadraticCurveTo(cx, cy-th*0.75, cx+tw/2, cy-th*0.15);
+    ctx.lineTo(cx+tw/2, cy+th/2); ctx.stroke();
+    ctx.strokeStyle='rgba(120,90,180,.14)'; ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx-tw*0.36, cy+th/2); ctx.lineTo(cx-tw*0.36, cy-th*0.05);
+    ctx.quadraticCurveTo(cx, cy-th*0.6, cx+tw*0.36, cy-th*0.05);
+    ctx.lineTo(cx+tw*0.36, cy+th/2); ctx.stroke();
+
+    // neon rose
+    drawRose(cx, cy+Math.sin(t*0.6)*7, Math.min(W,H)*0.075, t);
+
+    // floating memories dissolving into light
+    if(memories.length<26 && Math.random()<0.14)
+        memories.push({x:rand(W*.12,W*.88), y:rand(H*.18,H*.8), s:rand(3,9), life:1, vy:rand(-.25,-.08), hue:rand(40,60)});
+    for(let i=memories.length-1;i>=0;i--){
+        const m=memories[i]; m.y+=m.vy; m.life-=0.0028;
+        if(m.life<=0){ memories.splice(i,1); continue; }
+        const a=m.life*0.5;
+        ctx.strokeStyle='hsla('+m.hue+',80%,72%,'+a+')';
+        ctx.lineWidth=1;
+        ctx.strokeRect(m.x-m.s, m.y-m.s*0.6, m.s*2, m.s*1.2);
+        ctx.fillStyle='hsla('+(m.hue+180)+',90%,70%,'+a*0.35+')';
+        ctx.fillRect(m.x-m.s*0.4, m.y-m.s*0.6, m.s*0.8, m.s*1.2);
+    }
+    vignette(0.62);
+}
+
+function drawRose(cx,cy,r,t){
+    ctx.save(); ctx.translate(cx,cy);
+    // stem
+    ctx.strokeStyle='rgba(0,230,160,.75)'; ctx.lineWidth=2.5;
+    ctx.shadowColor='rgba(0,255,170,.8)'; ctx.shadowBlur=16;
+    ctx.beginPath(); ctx.moveTo(0,r*0.4); ctx.quadraticCurveTo(r*0.3, r*1.5, r*0.1, r*2.4); ctx.stroke();
+    // petals
+    ctx.shadowColor='rgba(255,60,140,1)'; ctx.shadowBlur=26;
+    for(let p=0;p<6;p++){
+        const a=t*0.18 + p*Math.PI/3;
+        ctx.fillStyle='hsla('+(335+p*4)+',95%,58%,.55)';
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a)*r*0.32, Math.sin(a)*r*0.32, r*0.55, r*0.34, a, 0, Math.PI*2);
+        ctx.fill();
+    }
+    // core
+    ctx.fillStyle='rgba(255,90,150,.9)';
+    ctx.beginPath(); ctx.arc(0,0,r*0.3,0,Math.PI*2); ctx.fill();
+    // tear
+    const ty=((t*30)%(r*3.2));
+    if(ty>r*0.9){
+        ctx.fillStyle='rgba(140,220,255,.85)';
+        ctx.beginPath(); ctx.ellipse(r*0.55, r*0.7+ty*0.5, 2.2, 4, 0,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+}
+
+// ==================== SCENE 4: APEX / CHAKRA RINGS / NLBL ====================
+const CHAKRA_COLS = ['#ff2d2d','#ff8c1a','#ffd400','#3dff6e','#2da8ff','#5a2ee0','#ffd700'];
+let ringsIgnited=0, ringTimer=0, pullback=0;
+function drawScene4(t, t01){
+    const g=ctx.createRadialGradient(W/2,H*0.6,0,W/2,H*0.6,Math.max(W,H)*.8);
+    g.addColorStop(0,'#12061f'); g.addColorStop(.55,'#050112'); g.addColorStop(1,'#000');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    drawStars(0.5);
+
+    const cx=W/2, cy=H*0.62;
+    // sacred geometry floor
+    ctx.save(); ctx.translate(cx, cy+Math.min(W,H)*0.16);
+    ctx.scale(1,0.32); ctx.rotate(t*0.05);
+    const sr=Math.min(W,H)*0.36;
+    for(const [sides,col,a] of [[3,'rgba(168,85,247,.5)',0],[6,'rgba(0,191,255,.4)',Math.PI/6],[12,'rgba(255,215,0,.30)',0]]){
+        ctx.strokeStyle=col; ctx.lineWidth=1.6;
+        ctx.beginPath();
+        for(let i=0;i<=sides;i++){
+            const an=a+i/sides*Math.PI*2;
+            const px=Math.cos(an)*sr, py=Math.sin(an)*sr;
+            i? ctx.lineTo(px,py): ctx.moveTo(px,py);
+        }
+        ctx.stroke();
+    }
+    ctx.restore();
+
+    // warrior silhouette
+    const wh=Math.min(W,H)*0.34;
+    drawWarrior(cx, cy+Math.min(W,H)*0.10, wh, t);
+
+    // ignite chakra rings sequentially
+    ringTimer += 0.01 + bass*0.05;
+    const target = Math.min(7, Math.floor(t01*9)+1);
+    while(ringsIgnited<target){
+        rings.push({idx:ringsIgnited, born:t, life:0});
+        ringsIgnited++; flash=0.5;
+    }
+    for(const r of rings){
+        const fy = cy + wh*0.34 - r.idx*(wh*0.115);
+        const age = Math.min(1,(t-r.born)*1.6);
+        const col=CHAKRA_COLS[r.idx];
+        const rr = Math.min(W,H)*(0.035+r.idx*0.0035)*(1+bass*0.35);
+        ctx.save(); ctx.translate(cx, fy);
+        ctx.strokeStyle=col; ctx.lineWidth=3;
+        ctx.shadowColor=col; ctx.shadowBlur=30+bass*50;
+        ctx.globalAlpha=age;
+        ctx.beginPath(); ctx.ellipse(0,0,rr,rr*0.42,0,0,Math.PI*2); ctx.stroke();
+        ctx.globalAlpha=age*0.35; ctx.lineWidth=9;
+        ctx.stroke();
+        ctx.restore();
+    }
+    ctx.globalAlpha=1;
+
+    // portal pullback → brand reveal in final stretch
+    const reveal = t01>0.82 ? (t01-0.82)/0.18 : 0;
+    if(reveal>0){
+        brand.classList.toggle('show', reveal>0.35);
+        // rushing portal rings
+        for(let i=0;i<7;i++){
+            const pr=((t*220+i*160)%(Math.max(W,H)*1.4));
+            ctx.strokeStyle='hsla('+ (255+i*12) +',95%,65%,'+ (0.5-reveal*0.2)*(1-pr/(Math.max(W,H)))+')';
+            ctx.lineWidth=3;
+            ctx.beginPath(); ctx.arc(cx,cy,pr,0,Math.PI*2); ctx.stroke();
+        }
+    } else {
+        brand.classList.remove('show');
+    }
+    vignette(0.35);
+}
+
+function drawWarrior(cx,cyBase,h,t){
+    ctx.save(); ctx.translate(cx, cyBase);
+    const s=h/100;
+    ctx.scale(s,s);
+    ctx.strokeStyle='rgba(220,200,255,.85)'; ctx.fillStyle='rgba(30,12,55,.9)';
+    ctx.lineWidth=2.4; ctx.shadowColor='rgba(168,85,247,.6)'; ctx.shadowBlur=18;
+    // torso
+    ctx.beginPath();
+    ctx.moveTo(-11,-34); ctx.lineTo(11,-34); ctx.lineTo(14,4); ctx.lineTo(-14,4);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // chest emblem
+    ctx.fillStyle='rgba(255,215,0,'+(0.75+bass*0.25)+')';
+    ctx.shadowColor='rgba(255,215,0,.95)'; ctx.shadowBlur=22;
+    ctx.fillRect(-5,-26,10,10);
+    // head
+    ctx.beginPath(); ctx.arc(0,-44,8.5,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    // legs
+    ctx.beginPath(); ctx.moveTo(-9,4); ctx.lineTo(-11,32); ctx.moveTo(9,4); ctx.lineTo(11,32); ctx.stroke();
+    // arms
+    ctx.beginPath(); ctx.moveTo(-11,-30); ctx.lineTo(-19,-6); ctx.moveTo(11,-30); ctx.lineTo(19,-6); ctx.stroke();
+    // crown glow
+    ctx.shadowColor='rgba(255,215,0,1)'; ctx.shadowBlur=30;
+    ctx.strokeStyle='rgba(255,215,0,.9)'; ctx.lineWidth=1.6;
+    ctx.beginPath();
+    ctx.moveTo(-8,-52); ctx.lineTo(-4,-60); ctx.lineTo(0,-53); ctx.lineTo(4,-60); ctx.lineTo(8,-52);
+    ctx.stroke();
+    ctx.restore();
+}
+
+// ==================== COMMON ====================
+function drawStars(alpha){
+    const t=performance.now()*0.001;
+    for(const s of stars){
+        const a=alpha*(0.4+0.6*Math.abs(Math.sin(s.tw+t*0.7)))*s.z;
+        ctx.fillStyle='rgba(255,255,255,'+a+')';
+        ctx.fillRect(s.x*W, s.y*H, s.z*1.6, s.z*1.6);
+    }
+}
+function vignette(strength){
+    const v=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.35,W/2,H/2,Math.max(W,H)*0.75);
+    v.addColorStop(0,'transparent'); v.addColorStop(1,'rgba(0,0,0,'+strength+')');
+    ctx.fillStyle=v; ctx.fillRect(0,0,W,H);
+}
+
+// ==================== LOOP ====================
+let lastCaption=-1, started=false;
+function loop(){
+    requestAnimationFrame(loop);
+    const t = audio.currentTime || 0;
+    sampleAudio();
+    const s = t/scale;
+    const sc = sceneAt(t);
+    const t01 = Math.min(1,(s - sc.t0)/(sc.t1 - sc.t0));
+
+    sceneName.textContent = sc.name;
+
+    // reset per-scene persistent state on wrap/seek
+    if(s < (loop._prev||0)){
+        dust=[];shards=[];sparks=[];memories=[];rings=[];portals=[];
+        hourglassBroken=false;dustSpawned=false;phoenixBorn=false;ringsIgnited=0;
+        brand.classList.remove('show');
+    }
+    loop._prev = s;
+
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    if(sc.end==='shatter') drawScene1(t, t01);
+    else if(sc.end==='phoenix') drawScene2(t, t01);
+    else if(sc.end==='temple') drawScene3(t, t01);
+    else drawScene4(t, t01);
+
+    // flash overlay
+    if(flash>0.01){ ctx.fillStyle='rgba(255,255,255,'+flash*0.5+')'; ctx.fillRect(0,0,W,H); flash*=0.92; }
+
+    // lyrics
+    let li=-1;
+    for(let i=0;i<LYRICS.length;i++){ if(t/scale>=LYRICS[i][0]) li=i; }
+    if(li>=0 && li!==lastCaption){
+        lastCaption=li;
+        caption.innerHTML='<span class="movement">Movement '+LYRICS[li][1]+'</span>'+LYRICS[li][2];
+        caption.classList.add('show');
+        clearTimeout(loop._capT);
+        loop._capT=setTimeout(()=>caption.classList.remove('show'), 5200);
+    }
+
+    // progress
+    const p = audio.duration? (t/audio.duration*100):0;
+    document.getElementById('prog').style.width=p+'%';
+}
+
+// ==================== CONTROLS ====================
+document.getElementById('beginBtn').addEventListener('click', function(){
+    document.getElementById('titleCard').classList.add('gone');
+    audio.onloadedmetadata = null;
+    startPlayback();
+});
+function startPlayback(){
+    initAudioGraph();
+    audio.onloadedmetadata = function(){
+        scale = (audio.duration||NOMINAL)/NOMINAL;
+    };
+    if(audio.duration) scale=(audio.duration||NOMINAL)/NOMINAL;
+    audio.play().catch(function(){});
+    started=true;
+}
+document.getElementById('playBtn').addEventListener('click', function(){
+    if(audio.paused){ audio.play(); this.textContent='⏸ Pause'; }
+    else { audio.pause(); this.textContent='▶ Play'; }
+});
+document.getElementById('fsBtn').addEventListener('click', function(){
+    if(document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+});
+document.getElementById('bar').addEventListener('click', function(e){
+    const r=this.getBoundingClientRect();
+    if(audio.duration) audio.currentTime=(e.clientX-r.left)/r.width*audio.duration;
+    dust=[];shards=[];sparks=[];memories=[];rings=[];portals=[];
+    hourglassBroken=false;dustSpawned=false;phoenixBorn=false;ringsIgnited=0;lastCaption=-1;
+});
+window.addEventListener('mousemove', ()=>{ ui.classList.remove('hidden'); clearTimeout(loop._uiT); loop._uiT=setTimeout(()=>{ if(started) ui.classList.add('hidden'); },3200); });
+
+audio.addEventListener('error', function(){
+    caption.innerHTML='<span class="movement">note</span>Track file not found — visuals will still preview once you press play (place track.m4a alongside index.html).';
+    caption.classList.add('show');
+});
+
+loop();
+})();
+</script>
+</body>
+</html>

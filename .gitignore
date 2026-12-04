@@ -6,6 +6,9 @@ bible-analysis/
 
 # Environment
 .vercel
+.env.monocle
+.env.local
+.env.development.local
 .env*.local
 node_modules/
 *.log

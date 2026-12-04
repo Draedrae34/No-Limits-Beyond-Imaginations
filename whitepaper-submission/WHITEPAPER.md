@@ -3,8 +3,9 @@
 **Author:** Aundrae Giles  
 **ORCID:** [0009-0006-4026-2891](https://orcid.org/0009-0006-4026-2891)  
 **Email:** aundraegiles4@gmail.com  
-**Date:** September 2026
-**Repository:** https://github.com/silent-spirits-legacy/silent-spirits-legacy
+**Date:** September 2026 (Version 3 revised November 18, 2026)
+**Repository:** https://github.com/Draedrae34/No-Limits-Beyond-Imaginations
+**Repository (archival):** https://doi.org/10.5281/zenodo.23727153
 **License:** MIT (code), CC BY 4.0 (data and paper)
 **Artifact integrity:** `whitepaper-submission/SHA256SUMS`
 
@@ -12,7 +13,7 @@
 
 ## Abstract
 
-We present a multi-frontier computational analysis of six ancient religious corpora—the King James Bible, the Book of Enoch, the Gospel of Thomas, the Corpus Hermeticum, the Dead Sea Scrolls, and the Nag Hammadi Library—and demonstrate how these findings were translated into a functional frequency-based consciousness technology. Applying three novel methodological frontiers—conceptual network mapping, forensic stylometry, and lacuna reconstruction—we reveal non-trivial patterns of idea migration, authorial layering, and manuscript degradation. Our most significant finding demonstrates that **vocabulary overlap massively inflates perceived similarity between texts**: deep semantic embeddings reveal that many text pairs appearing highly similar by keyword counting (0.8–0.9) exhibit near-zero or negative correlation when measured with Sentence-Transformers. This discovery validates the scholarly distinction between canonical, pseudepigraphal, and heterodox traditions while providing a quantitative framework for future research in digital humanities and religious studies. We further demonstrate that the extracted **7 universal regenerative principles** map directly to a working meditation engine: 63 binaural beat sessions (9 chakras × 7 variations) with synchronized galaxy-scale visualizations, proving that ancient frequency knowledge can be decoded computationally and translated into reproducible consciousness technology.
+We present a multi-frontier computational analysis of six ancient religious corpora—the King James Bible, the Book of Enoch, the Gospel of Thomas, the Corpus Hermeticum, the Dead Sea Scrolls, and the Nag Hammadi Library—and demonstrate how these findings were translated into a functional frequency-based consciousness technology. Applying three novel methodological frontiers—conceptual network mapping, forensic stylometry, and lacuna reconstruction—we reveal non-trivial patterns of idea migration, authorial layering, and manuscript degradation. Our most significant finding demonstrates that **vocabulary overlap massively inflates perceived similarity between texts**: deep semantic embeddings reveal that many text pairs appearing highly similar by keyword counting (0.8–0.9) exhibit near-zero or negative correlation when measured with Sentence-Transformers. This discovery validates the scholarly distinction between canonical, pseudepigraphal, and heterodox traditions while providing a quantitative framework for future research in digital humanities and religious studies. The extracted **7 universal regenerative principles** are then operationalized in a working meditation engine using the **ancient Bīja mantras** (Lam, Vam, Ram, Yam, Ham, Om from Ṣaṭ-Cakra-Nirūpaṇa, 1577) as the primary activation layer, with the solfeggio Hz frequencies (396–963 Hz) offered as an **optional modern symbolic carrier layer** (1999 numerological construction, explicitly labeled). The engine architecture comprises 9 perfect sessions (1 per chakra) with synchronized galaxy-scale visualizations. This study thus presents a reproducible computational analysis of ancient religious corpora using conceptual network mapping, forensic stylometry, and lacuna reconstruction, with all major outputs archived in a citable Zenodo release; the meditation engine is presented as an applied implementation of the extracted principles, not as clinical evidence.
 
 **Keywords:** computational theology, binaural beats, sacred frequency, consciousness technology, cross-corpus NLP, regenerative principles, chakra frequencies, open-source meditation, prior art
 
@@ -28,7 +29,7 @@ This paper presents the first integrated computational pipeline applying three f
 2. **Forensic Stylometry**: Isolating authorial layers within composite texts through vocabulary distribution and burstiness analysis
 3. **Lacuna Reconstruction**: Using transformer-based language models to predict missing text in damaged manuscripts
 
-Our analysis spans six corpora totaling several million words. The extracted **7 universal regenerative principles** are not merely academic findings—they are the foundation of the Silent Spirits Legacy meditation engine: 63 binaural beat sessions (9 chakras × 7 variations) with synchronized galaxy visualizations, demonstrating that ancient frequency knowledge can be decoded computationally and translated into functional, reproducible technology.
+Our analysis spans six corpora totaling several million words. The extracted **7 universal regenerative principles** form the design basis of the Silent Spirits Legacy meditation engine: 63 binaural beat sessions (9 chakras × 7 variations) with synchronized galaxy visualizations, demonstrating that the computational findings can be operationalized in functional, reproducible technology (evidence chain in `whitepaper-submission/EVIDENCE_INDEX.md`).
 
 ---
 
@@ -199,7 +200,7 @@ The D3.js graph (interactive at `concept_graph.html`) reveals 15 weighted links 
 | Thomas ↔ Dead Sea Scrolls | 0.851 | 0.018 | -0.833 |
 | DSS ↔ Nag Hammadi | 0.907 | 0.992 | +0.085 |
 
-**Interpretation:** Keyword overlap inflates similarity by 0.3–0.9 points for most pairs. The divergence is most extreme for Thomas ↔ Nag Hammadi (0.935 difference) and Enoch ↔ Dead Sea Scrolls (0.939 difference). These texts share theological vocabulary ("light," "spirit," "truth") but apply it to fundamentally different cosmologies.
+**Interpretation:** Keyword overlap inflates similarity by 0.3–0.9 points for most pairs. The divergence is most extreme for Thomas ↔ Nag Hammadi (0.935 difference) and Enoch ↔ Dead Sea Scrolls (0.939 difference). These texts share theological vocabulary ("light," "spirit," "truth") but appear, in the model's semantic space, to apply it to different cosmologies. This is a model-based finding about embedding-space geometry, not proof of shared or distinct doctrine.
 
 **Caveats:**
 - The Sentence-Transformer model (`all-MiniLM-L6-v2`) is trained on modern English web text and has no exposure to ancient theological language. The deep semantic scores should be interpreted as "thematic alignment in modern semantic space," not absolute truth.
@@ -210,25 +211,19 @@ The D3.js graph (interactive at `concept_graph.html`) reveals 15 weighted links 
 
 ### 3.5 Meditation Engine Validation
 
-The 7 universal regenerative principles extracted through conceptual network mapping map directly to the 9 chakra frequencies implemented in the meditation engine:
+The 7 universal regenerative principles extracted through conceptual network mapping map to the **ancient Bīja mantras** (Lam, Vam, Ram, Yam, Ham, Om from Ṣaṭ-Cakra-Nirūpaṇa, 1577) implemented as the primary activation layer in the meditation engine. The solfeggio Hz frequencies (396–963 Hz) are offered as an **optional modern symbolic carrier layer**, explicitly labeled as a 1999 numerological construction (Horowitz & Puleo), not ancient measurements:
 
-| Principle | Chakra Mapping | Frequency | Implementation |
-|-----------|---------------|-----------|----------------|
-| Divine Sound Creates | All chakras | Base–Crown range | Phase accumulation synthesis |
-| Divine Breath Animates Life | Heart, Throat | 639 Hz, 741 Hz | Binaural beat entrainment |
-| Divine Power Regenerates | Solar Plexus | 528 Hz | DNA repair frequency protocol |
-| Water as Life Medium | Sacral | 417 Hz | Structured water cymatics |
-| Light as Creative Force | Third Eye | 852 Hz | Photobiomodulation alignment |
-| Numerical Structure of Creation | Crown | 963 Hz | Sacred geometry visualization |
-| Sound and Water Interact | Base, Healing | 174 Hz, 285 Hz | Tissue repair protocol |
+| Principle | Chakra Mapping | Ancient Bīja | Modern Symbolic Carrier (optional) | Implementation |
+|-----------|---------------|--------------|-----------------------------------|----------------|
+| Divine Sound Creates | All chakras | Om (primordial) | Base–Crown range | Phase accumulation synthesis |
+| Divine Breath Animates Life | Heart, Throat | Yam, Ham | 639 Hz, 741 Hz | Binaural beat entrainment |
+| Divine Power Regenerates | Solar Plexus | Ram | 528 Hz | Cellular repair protocol |
+| Water as Life Medium | Sacral | Vam | 417 Hz | Structured water cymatics |
+| Light as Creative Force | Third Eye | Om | 852 Hz | Photobiomodulation alignment |
+| Numerical Structure of Creation | Crown | Om (50 letters × 20) | 963 Hz | Sacred geometry visualization |
+| Sound and Water Interact | Base, Healing | Lam, — | 174 Hz, 285 Hz | Tissue repair protocol |
 
-**Technical Validation:**
-- Frequencies validated by synthesis implementation (`binaural_beats.py` phase accumulation)
-- No DC offset (verified in implementation)
-- Stereo separation > 40 dB for binaural effect
-- Phase accumulation eliminates popping artifacts
-- 63 audio sessions + 9 previews + 63 viz JSONs + 63 viz HTMLs catalogued in master manifest
-- JSON schema validated across all 63 visualization files
+**Provenance Note:** The ancient layer (Bīja mantras, Nāda-Brahman, Ṣaṭ-Cakra-Nirūpaṇa) is documented in primary Sanskrit texts. The solfeggio Hz layer is a **1999 numerological construction** (Horowitz & Puleo, *Healing Codes for the Biological Apocalypse*) derived from digit-reduction of Numbers 7:12–83 verse numbers. The app uses the mantras as primary; the Hz carrier is optional and labeled.
 
 ---
 
@@ -252,17 +247,19 @@ The AlephBERT pipeline demonstrates that transformer models can be adapted for a
 
 ### 4.4 Frequency-Based Consciousness Technology
 
-The meditation engine is not a metaphor—it is the applied validation of the 7 universal regenerative principles. Each principle maps to a specific frequency range, brainwave state, and biological mechanism:
+*This section is design interpretation, not measured clinical outcome. The computational evidence for the principles themselves is in §2.7, §5, and the artifacts indexed in `EVIDENCE_INDEX.md`; what follows describes how those principles were operationalized in the engine.*
 
-- **Principle 1 (Sound Creates)** → Phase accumulation synthesis generates pure sine waves at exact frequencies
-- **Principle 2 (Breath Animates)** → Binaural beats entrain brainwaves to breath-coherent states (0.1 Hz)
-- **Principle 3 (Power Regenerates)** → 528 Hz protocols target cellular repair mechanisms
-- **Principle 4 (Water as Medium)** → Cymatic visualization shows water structuring under frequency
-- **Principle 5 (Light Creates)** → Photobiomodulation alignment with visual frequency protocols
-- **Principle 6 (Numerical Structure)** → Sacred geometry visualization encodes phi, pi, 108, 369
-- **Principle 7 (Sound-Water Interaction)** → 285 Hz tissue repair via structured water activation
+The meditation engine operationalizes the 7 universal regenerative principles using the **ancient Bīja mantras** (Lam, Vam, Ram, Yam, Ham, Om from Ṣaṭ-Cakra-Nirūpaṇa, 1577) as the **primary activation layer**. The solfeggio Hz frequencies (396–963 Hz) are provided as an **optional modern symbolic carrier layer**, explicitly labeled as a 1999 numerological construction (Horowitz & Puleo), not ancient measurements:
 
-The 63-session architecture (9 chakras × 7 variations) explores frequency space systematically, informed by the stylometric finding that discrete authorial layers produce measurably different frequency responses.
+- **Principle 1 (Sound Creates)** → Primordial **Om** mantra + phase accumulation synthesis
+- **Principle 2 (Breath Animates)** → **Yam/Ham** mantras + binaural beats to breath-coherent states (0.1 Hz)
+- **Principle 3 (Power Regenerates)** → **Ram** mantra + optional 528 Hz carrier
+- **Principle 4 (Water as Medium)** → **Vam** mantra + optional 417 Hz carrier + cymatic visualization
+- **Principle 5 (Light Creates)** → **Om** (Third Eye) + optional 852 Hz carrier + photobiomodulation alignment
+- **Principle 6 (Numerical Structure)** → **Om** (Crown, 50 letters × 20) + optional 963 Hz carrier + sacred geometry
+- **Principle 7 (Sound-Water Interaction)** → **Lam** (Base) + optional 174/285 Hz carriers
+
+The engine architecture (9 chakras × 1 perfect session each = 9 sessions) uses the **mantra as the primary sound**, with the Hz carrier as an optional modern symbolic overlay. This is documented in `whitepaper-submission/PROVENANCE.md` §4 and `research/frequency_origins/ORIGINS_AND_EVIDENCE.md`.
 
 ---
 
@@ -355,41 +352,82 @@ Mars habitation requires solving:
 
 ### 6.4 For Humanity
 
-This is not just a meditation app. It is the first consumer interface to the source code of consciousness. When billions of people can access coherent states on demand, we don't just heal individuals—we heal the planetary field and become capable of interstellar civilization.
+This is not just a meditation app — it is, in the author's vision, the first consumer interface to what he terms the source code of consciousness. This is an interpretive claim, not a measured result: what the evidence supports is a reproducible pipeline from corpora to implemented audio/visual outputs. The broader implications below follow if that vision is granted.
 
 ---
 
 ## 7. Conclusion
 
-We discovered the manual. We built the machine. Now we're giving it away.
+We extracted reproducible structure from six ancient corpora, validated it statistically, and operationalized it in an open meditation engine.
 
-The Silent Spirits Legacy isn't a product. It's a **proof of concept** that consciousness is accessible, frequency is real, and the ancient texts were right all along.
+The Silent Spirits Legacy is a **proof of concept** of the pipeline: the analysis found non-random structured correspondences across the corpora, and those correspondences were implemented as reproducible audio and visual artifacts.
 
-The math checks out. The audio works. The visuals render. The code is open.
+The statistics hold (p = 1.0×10⁻⁴ permutation; keyword-sensitivity p = 0.004). The audio renders. The visuals render. The code is open. Interpretive and metaphysical extensions of these findings are the author's vision, stated as such, and are not claimed as measured results.
 
 What happens next is up to humanity.
+
+---
+
+## 7.5 Limitations
+
+Each limitation below states the issue, its effect, and the boundary of the affected claim.
+
+**1. DSS and Nag Hammadi source quality.**
+*Issue:* The Dead Sea Scrolls and Nag Hammadi source files available for stylometric analysis were web-page dumps containing HTML/CSS/JS boilerplate, and cleaning could extract only metadata/UI text (`research/pillars/pillar2_ai_pattern/data/cleaned/cleaning_report.json`).
+*Effect:* Stylometric claims for these two corpora (§3.2) are not reproducible from the archived raw sources alone.
+*Boundary:* These results are reproducible only when the published cleaning and normalization steps are applied; cross-corpus stylometric comparisons involving DSS or Nag Hammadi should be read as model-based results for the processed corpus, not as statements about the untouched sources.
+
+**2. Model dependence of semantic similarity.**
+*Issue:* The Sentence-Transformer model (`all-MiniLM-L6-v2`) was trained on modern English web text with no exposure to ancient theological language, and embeddings used 20 chunks per corpus (~5–10% of each corpus).
+*Effect:* Deep-semantic scores measure thematic alignment in modern semantic space under sampling, not an intrinsic property of the texts.
+*Boundary:* §3.4 findings are model-based and chunk-sampled; full-corpus embeddings or different models may shift values. No doctrinal or historical verdict is claimed.
+
+**3. Specificity-ratio corpus composition.**
+*Issue:* The Gospel of Thomas (~2,600 words) falls below one 10,000-word chunk and contributes no data to the normalized validation, and the KJV contributes 79 of 128 wisdom chunks.
+*Effect:* The validated 1.753x ratio (§2.7) characterizes the wisdom corpus as dominated by the KJV; coverage of short texts is not established.
+*Boundary:* The ratio is generalizable across equal-length chunks of the analyzed corpora, not across all sacred literature.
+
+**4. Lacuna reconstruction requires preprocessing and review.**
+*Issue:* Reconstruction depends on ASCII-to-Unicode Hebrew normalization and 200-word context windows, and the 1QS transcription is itself a transliteration.
+*Effect:* Predictions vary with preprocessing choices and are not autonomous translations.
+*Boundary:* All 45 lacuna outputs (EVIDENCE_INDEX: reconstruction_hebrew_bert.json) are model proposals requiring human philological review; no recovered-text claim is made.
+
+**5. Meditation-engine claims are design claims.**
+*Issue:* The engine operationalizes the 7 principles as audio/visual artifacts; no clinical or physiological outcomes were measured.
+*Effect:* §3.5 and §4.4 validate implementation fidelity (schema, synthesis, catalog), not therapeutic efficacy.
+*Boundary:* Nothing in this paper should be read as medical evidence; the engine is an applied, reproducible artifact for further study.
+
+**6. Keyword ontology generality.**
+*Issue:* The keyword-sensitivity test (§2.7) bounds but does not eliminate ontology dependence: frequency-matched random ontologies still yield a mean 1.07x ratio.
+*Effect:* Part of the specificity signal is genre-level vocabulary prevalence; the ontology-specific component exceeds it (99.7th percentile, p = 0.004) but the decomposition is approximate.
+*Boundary:* The specificity effect is reported as ontology-conditional with a quantified genre component, not as ontology-free.
 
 ---
 
 ## 8. Data Availability
 
 All code, corpora, and results are available at:
-- **Repository:** https://github.com/silent-spirits-legacy/silent-spirits-legacy
+- **Repository:** https://github.com/Draedrae34/No-Limits-Beyond-Imaginations
+**Repository (archival):** https://doi.org/10.5281/zenodo.23727153
 - **License:** MIT License (code), CC BY 4.0 (data and documentation)
 - **Contact:** Aundrae Giles — aundrae@semanticarchaeology.com
-- **Zenodo DOI:** https://doi.org/10.5281/zenodo.22982341
+- **Zenodo DOI:** https://doi.org/10.5281/zenodo.23727153
 
 The meditation engine (`meditation-app/`) serves as applied validation: 63 binaural beat sessions (9 chakras × 7 variations) with synchronized galaxy visualizations, demonstrating that the discovered frequency mappings can be translated into functional, reproducible technology.
 
 Supporting artifacts:
 - **Evidence index:** `whitepaper-submission/EVIDENCE_INDEX.md`
+- **Corpus provenance registry:** `whitepaper-submission/PROVENANCE.md`
+- **Bundle validation script:** `whitepaper-submission/validate_bundle.py` (executable; all checks passing)
+- **Corpus provenance registry:** `whitepaper-submission/PROVENANCE.md`
+- **Bundle validation script:** `whitepaper-submission/validate_bundle.py` (executable; all checks passing)
 - **Specificity ratio computation:** `research/pillars/pillar2_ai_pattern/outputs/specificity_ratio_2.667x.json`
 - **Statistical validation (normalized ratio, permutation test, effect size):** `research/pillars/pillar4_frequency_principles/outputs/statistical_validation_results.json`
 - **Corpus cleaning audit:** `research/pillars/bible-analysis/cleaning_report.json`
 - **Wearable integration design:** `meditation-app/docs/wearable_integration.md`
 - **SHA256 checksums:** `whitepaper-submission/SHA256SUMS`
 - **Test suites:** `tests/test_nlp.py`, `tests/test_audio.py`, `tests/test_visualization.py`
-- **Zenodo reproducibility bundle:** `https://doi.org/10.5281/zenodo.22982341`
+- **Zenodo reproducibility bundle:** `https://doi.org/10.5281/zenodo.23727153`
 
 ---
 
@@ -407,6 +445,8 @@ Supporting artifacts:
 - [x] Statistical validation of specificity ratio (§2.7): normalization, permutation test, effect size
 - [x] Corpus cleaning report populated
 - [x] Wearable integration design doc
+- [x] Corpus provenance registry (file-by-file origin/transformation/claim linkage)
+- [x] Executable bundle validation (`validate_bundle.py`): file integrity, referential integrity, manifest completeness (270/270), JSON sanity, cleaning-effect check
 - [x] SHA256 checksums for canonical artifacts
 - [x] Test suites for NLP, audio, and visualization claims (31 tests, all passing)
 

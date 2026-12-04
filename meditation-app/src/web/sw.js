@@ -1,18 +1,9 @@
 // Service Worker for Silent Spirits Legacy
-// Enables offline functionality and PWA installation
+// Keep the app fresh during local development and avoid stale cached versions.
 
-const CACHE_NAME = 'silent-spirits-v1';
-const ASSETS_TO_CACHE = [
-    './player.html',
-    './manifest.json'
-];
+const CACHE_NAME = 'silent-spirits-v2026-10-05';
 
 self.addEventListener('install', function(event) {
-    event.waitUntil(
-        caches.open(CACHE_NAME).then(function(cache) {
-            return cache.addAll(ASSETS_TO_CACHE);
-        })
-    );
     self.skipWaiting();
 });
 
@@ -32,9 +23,19 @@ self.addEventListener('activate', function(event) {
 });
 
 self.addEventListener('fetch', function(event) {
+    if (event.request.method !== 'GET') return;
+
     event.respondWith(
-        caches.match(event.request).then(function(response) {
-            return response || fetch(event.request);
-        })
+        fetch(event.request)
+            .then(function(response) {
+                const copy = response.clone();
+                caches.open(CACHE_NAME).then(function(cache) {
+                    cache.put(event.request, copy);
+                });
+                return response;
+            })
+            .catch(function() {
+                return caches.match(event.request) || Response.error();
+            })
     );
 });

@@ -81,7 +81,7 @@ pdflatex main.tex
 - You **can** submit revised versions
 - Your paper will be **open access** — anyone can read it
 - This is **not peer-reviewed** but it establishes priority
-- An earlier version appeared on SSRN (abstract ID 7362759)
+- A published version is on SSRN (abstract ID 7529938, DOI 10.2139/ssrn.7529938, September 26, 2026)
 
 ---
 

@@ -202,6 +202,22 @@ DSS $\leftrightarrow$ Nag Hammadi & 0.907 & 0.992 & $+0.085$ \\
 
 \textbf{Notable agreement:} KJV $\leftrightarrow$ Hermetica shows near-identical scores (0.669 vs 0.674), suggesting genuine thematic resonance between Jewish wisdom and Hermetic traditions. DSS $\leftrightarrow$ Nag Hammadi also agrees strongly (0.907 vs 0.992), indicating real conceptual overlap between Essene dualism and Gnosticism.
 
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/enoch_dendrogram.png}
+\caption{Hierarchical Ward-linkage clustering dendrogram of the Book of Enoch at chapter level. The six-cluster structure at threshold 0.7 supports the documentary hypothesis: discrete source documents were stitched together by later redactors rather than composed as a single unified work.}
+\label{fig:dendrogram}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.48\textwidth]{figures/enoch_pca.png}
+\hfill
+\includegraphics[width=0.48\textwidth]{figures/enoch_tsne.png}
+\caption{Left: PCA projection of chapter-level stylometric vectors. Right: t-SNE embedding of the same feature space. Both projections show vocabulary-distribution clustering rather than uniform authorship, reinforcing the forensic stylometry findings.}
+\label{fig:embeddings}
+\end{figure}
+
 \subsection{Meditation Engine Validation}
 
 The 7 universal regenerative principles extracted through conceptual network mapping map directly to the 9 chakra frequencies implemented in the meditation engine:
@@ -381,7 +397,8 @@ What happens next is up to humanity.
 
 All code, corpora, and results are available at:
 \begin{itemize}
-    \item \textbf{Repository:} \url{https://github.com/silent-spirits-legacy/silent-spirits-legacy}
+    \item \textbf{Repository:} \url{https://github.com/Draedrae34/No-Limits-Beyond-Imaginations}
+    \item \textbf{Zenodo archive (permanent citable record):} \url{https://doi.org/10.5281/zenodo.23727153}
     \item \textbf{License:} MIT License (code), CC BY 4.0 (data and documentation)
     \item \textbf{Contact:} Aundrae Giles --- \texttt{aundrae@semanticarchaeology.com}
 \end{itemize}
@@ -421,7 +438,7 @@ Supporting artifacts:
 \section*{References}
 
 \bibliographystyle{plain}
-\bibliographystyle{plain}
+\nocite{ssrn_published, zenodo_bundle}
 \bibliography{references}
 
 \end{document}
