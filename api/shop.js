@@ -180,6 +180,28 @@ async function fetchAllShopProducts() {
 }
 
 // Maps one Printify product to the shop's catalog shape. Shared by the
+// Realistic mockup override for the AOP varsity jackets (blueprint 1499,
+// provider 14 ArtsAdd): Printify has no sewn-garment mockup for this
+// blueprint — its "mockup" is the flat cut-and-sew pattern (dashed cut
+// lines, gray seam allowances, gray pocket/zipper blocks), which reads
+// as a sewing pattern, not a product a customer would wear. These 7
+// products instead show a realistic finished-jacket photo stored in
+// public/mockups/. Match by Printify product id so no other product
+// is affected. The mockup shows the BACK of the jacket, where each
+// product's identity lives (GILES + number, or the wolf + bleeding
+// rose on the custom letterman). The local files must exist in
+// public/mockups/ before this ships — the JPGs are binary and are
+// uploaded to the repo separately from this code change.
+const VARSITY_MOCKUP_OVERRIDES = {
+  '6b128459e78cf83f7903a539': '/mockups/varsity-custom-letterman.jpg',
+  '6b1285c96a6bca4c0e0be6a3': '/mockups/varsity-giles-11.jpg',
+  '6b1285cce78cf83f7903a68d': '/mockups/varsity-giles-22.jpg',
+  '6b1285d0528c6390880e7568': '/mockups/varsity-giles-7.jpg',
+  '6b1285d3528c6390880e756c': '/mockups/varsity-giles-34.jpg',
+  '6b1285d6608be6f87408eaa8': '/mockups/varsity-giles-10.jpg',
+  '6b1285d9528c6390880e7574': '/mockups/varsity-giles-24.jpg',
+};
+
 // full-catalog fetch and the single-page fetch (the shop loads page by
 // page so it renders incrementally instead of waiting for all 353).
 function mapPrintifyProduct(p, fallbackImage) {
@@ -204,7 +226,10 @@ function mapPrintifyProduct(p, fallbackImage) {
     byPos('all') ||
     imgs.find(img => img.is_default) ||
     imgs[0];
-  const image = (best?.src) || imgs[0]?.src || fallbackImage;
+  // Varsity override: use the realistic local mockup instead of
+  // Printify's flat cut-and-sew pattern (see VARSITY_MOCKUP_OVERRIDES).
+  const varsityMockup = VARSITY_MOCKUP_OVERRIDES[p.id] || null;
+  const image = varsityMockup || (best?.src) || imgs[0]?.src || fallbackImage;
   // Real variant data: first enabled variant drives PayPal checkout (variant_id) and pricing
   const variants = (p.variants || []).filter(v => v.is_enabled !== false);
   const firstVariant = variants[0] || (p.variants || [])[0] || null;
@@ -220,6 +245,12 @@ function mapPrintifyProduct(p, fallbackImage) {
     ? enabledPrices[0]
     : null;
   const priceCents = uniformPrice ?? firstVariant?.price ?? basePrice;
+  // Image list: when the varsity override applies, the realistic mockup
+  // goes first so anything reading images[0] shows the finished jacket.
+  const printifyImages = imgs.map(i => i.src).filter(Boolean);
+  const images = varsityMockup
+    ? [varsityMockup, ...printifyImages]
+    : (printifyImages.length ? printifyImages : (image ? [image] : []));
   return {
     id: p.id,
     title: p.title,
@@ -234,7 +265,7 @@ function mapPrintifyProduct(p, fallbackImage) {
     // had any sizes to offer — the picker rendered empty.)
     variants: variants.map(v => ({ id: v.id, title: v.title, price: v.price, is_enabled: v.is_enabled })),
     image,
-    images: imgs.map(i => i.src).filter(Boolean).length ? imgs.map(i => i.src) : (image ? [image] : []),
+    images,
     tags: [...(p.tags || []), ...(fallbackImage ? ['Galaxy', 'No Limits'] : [])],
     inStock: true,
   };
