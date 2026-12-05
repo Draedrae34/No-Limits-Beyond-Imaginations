@@ -556,24 +556,8 @@ case 'adminList': {
             timestamp: new Date().toISOString()
           });
         }
-        case 'generate': {
-          // Bulk-generate products from the full blueprint catalog with logos + galaxy fills.
-          const { generateFullCatalog } = await import('../utils/catalog-engine-new.js');
-          const genOpts = {};
-          if (body.aopBlueprints != null) genOpts.aopBlueprints = Number(body.aopBlueprints);
-          if (body.regularBlueprints != null) genOpts.regularBlueprints = Number(body.regularBlueprints);
-          if (body.logosLimit != null) genOpts.logosLimit = Number(body.logosLimit);
-          if (body.maxProducts != null) genOpts.maxProducts = Number(body.maxProducts);
-          if (body.aopPriceCents != null) genOpts.aopPriceCents = Number(body.aopPriceCents);
-          if (body.regularPriceCents != null) genOpts.regularPriceCents = Number(body.regularPriceCents);
-          if (body.dryRun != null) genOpts.dryRun = !!body.dryRun;
-          if (body.publish != null) genOpts.publish = !!body.publish;
-          // API calls must stay responsive; default to a small first batch
-          const result = await generateFullCatalog({ maxProducts: 25, ...genOpts });
-          return res.status(200).json({ success: true, ...result, timestamp: new Date().toISOString() });
-        }
         default:
-          return res.status(400).json({ error: `Unknown action: ${action}`, availableActions: ['status', 'catalog', 'list', 'sync', 'import', 'adminList', 'blueprints', 'generate'] });
+          return res.status(400).json({ error: `Unknown action: ${action}`, availableActions: ['status', 'catalog', 'list', 'sync', 'import', 'adminList', 'blueprints'] });
       }
     } catch (err) {
       console.error('Printify API Error:', err.message);
