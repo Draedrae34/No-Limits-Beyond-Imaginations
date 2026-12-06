@@ -175,8 +175,38 @@ class NLBLShopLoader {
     } catch (apiError) {
       console.warn("Shop API load failed:", apiError);
     }
+    // Website-first entries: merge the static website catalog (public/
+    // shop-products.json) after the Printify pages, deduped by title, so
+    // products added to the website first show up before their Printify
+    // sync. Once a product is synced to Printify, the live API version
+    // wins on title and the static duplicate is dropped.
+    await this.mergeStaticCatalog();
     this.finishLoadingProgress();
     return this.products.length > 0;
+  }
+
+  async mergeStaticCatalog() {
+    try {
+      const response = await fetch("/shop-products.json");
+      if (!response.ok) return;
+      const feed = await response.json();
+      const items = (Array.isArray(feed) ? feed : (feed.products || []))
+        .map((product) => this.normalizeProduct(product))
+        .filter((product) => product.active);
+      const seen = new Set(this.products.map((p) => String(p.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()));
+      const fresh = items.filter((product) => {
+        const key = String(product.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      if (!fresh.length) return;
+      this.products.push(...fresh);
+      this.appendProducts(fresh);
+      this.renderCategoryOptions();
+    } catch (e) {
+      console.warn("Static catalog merge failed:", e);
+    }
   }
 
   // Appends one page of newly loaded products to the grid, respecting the
@@ -580,11 +610,16 @@ class NLBLShopLoader {
     }
 
     modal.classList.remove("hidden");
+    const content = modal.querySelector(".modal-content");
+    if (content) content.scrollTop = 0;
+    modal.scrollTop = 0;
+    document.body.style.overflow = "hidden";
   }
 
   closeProductModal() {
     const modal = document.getElementById("product-modal");
     if (modal) modal.classList.add("hidden");
+    document.body.style.overflow = "";
     this.modalProduct = null;
     this.selectedVariant = null;
   }
