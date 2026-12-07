@@ -7,3 +7,5 @@ Disallow: /css/workshop.css
 Disallow: /js/workshop.js
 Disallow: /js/workshop-heartbeat.js
 Disallow: /js/lil-mystic.js
+
+Sitemap: https://no-limits-beyond-limitations.vercel.app/sitemap.xml
