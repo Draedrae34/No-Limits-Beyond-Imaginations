@@ -567,14 +567,39 @@ class NLBLShopLoader {
     // Default to the first enabled variant (usually the smallest size).
     this.selectedVariant = variants[0] || null;
 
-    imageEl.src = this.getImageUrl(product.image_url);
+    const wrapEl = imageEl.closest(".modal-image-wrap");
+    const imageUrl = this.getImageUrl(product.image_url);
     imageEl.alt = product.name;
-    // In the modal the buyer is already looking at this product, so a dead
-    // mockup falls back to the branded placeholder instead of hiding.
+    // Show a loading state while the mockup arrives: before this fix the
+    // wrap was a dark void indistinguishable from a missing image, so a
+    // slow mockup looked like no image at all (Aurora Bear King Kids
+    // Hoodie, Batch 4 check 2026-12-06).
+    if (wrapEl) wrapEl.classList.add("is-loading");
+    imageEl.dataset.retried = "";
+    imageEl.onload = () => { if (wrapEl) wrapEl.classList.remove("is-loading"); };
+    // A mockup can still be rendering in the minutes after a product
+    // syncs, so a single failed load retries once (cache-busted) before
+    // falling back to the branded placeholder instead of hiding.
     imageEl.onerror = () => {
+      if (!imageEl.dataset.retried) {
+        imageEl.dataset.retried = "1";
+        const sep = imageUrl.includes("?") ? "&" : "?";
+        // Only retry if this product is still the open one — the buyer may
+        // have opened another product (or closed the modal) meanwhile.
+        const openProduct = this.modalProduct;
+        setTimeout(() => {
+          if (this.modalProduct === openProduct && imageEl.dataset.retried === "1") {
+            imageEl.src = `${imageUrl}${sep}retry=1`;
+          }
+        }, 1500);
+        return;
+      }
       imageEl.onerror = null;
+      imageEl.onload = null;
+      if (wrapEl) wrapEl.classList.remove("is-loading");
       imageEl.src = "/placeholder-product.png";
     };
+    imageEl.src = imageUrl;
     titleEl.textContent = product.name;
     descEl.innerHTML = this.formatDescription(product.description || "");
     if (priceEl) priceEl.textContent = this.formatPrice(this.getCheckoutPrice(product, this.selectedVariant));
