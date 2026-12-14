@@ -2248,6 +2248,226 @@
               </div>
             </section>
 
+            <!-- THE MISSION — public goals panel (honest live counts) -->
+            <section class="nlbl-goals-wrap" style="padding: 28px 16px 8px;">
+              <style>
+  .nlbl-goals {
+    box-sizing: border-box;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(139, 92, 246, .45), transparent),
+      linear-gradient(160deg, #12082b, #1d0b45 55%, #2a0a4a);
+    color: #fff;
+    border: 1px solid rgba(255, 215, 0, .35);
+    border-radius: 18px;
+    padding: 22px 18px;
+    max-width: 640px;
+    margin: 0 auto;
+    box-shadow: 0 12px 40px rgba(18, 8, 43, .55);
+  }
+  .nlbl-goals *, .nlbl-goals *::before, .nlbl-goals *::after { box-sizing: border-box; }
+  .nlbl-goals-eyebrow {
+    text-align: center; letter-spacing: 3px; font-size: 11px;
+    color: #c9a7ff; text-transform: uppercase;
+  }
+  .nlbl-goals-title {
+    text-align: center; font-size: 26px; font-weight: 800;
+    margin: 6px 0 4px; letter-spacing: .5px;
+  }
+  .nlbl-goals-sub {
+    text-align: center; font-size: 14px; color: #e6dcff;
+    margin: 0 0 18px; line-height: 1.45;
+  }
+  .nlbl-goals-founding {
+    background: rgba(255, 255, 255, .07);
+    border: 1px solid rgba(255, 215, 0, .5);
+    border-radius: 14px; padding: 16px; margin-bottom: 14px;
+  }
+  .nlbl-goals-founding-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 10px; flex-wrap: wrap; font-size: 14px;
+  }
+  .nlbl-goals-founding-head b { color: #ffd700; letter-spacing: 1px; }
+  .nlbl-goals-founding-count { font-weight: 800; font-size: 18px; }
+  .nlbl-goals-bar {
+    height: 14px; background: rgba(255, 255, 255, .15);
+    border-radius: 99px; margin: 12px 0 8px; overflow: hidden;
+  }
+  .nlbl-goals-bar-fill {
+    height: 100%; width: 0%; border-radius: 99px;
+    background: linear-gradient(90deg, #ffd700, #ff9d00);
+    transition: width 1.2s ease;
+  }
+  .nlbl-goals-founding-note { font-size: 13px; color: #ffe9a8; line-height: 1.45; }
+  .nlbl-goals-grid {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 14px;
+  }
+  @media (max-width: 420px) {
+    .nlbl-goals-grid { grid-template-columns: 1fr; }
+  }
+  .nlbl-goals-card {
+    background: rgba(255, 255, 255, .07); border-radius: 14px;
+    padding: 14px 10px; text-align: center;
+  }
+  .nlbl-goals-card-label {
+    font-size: 11px; letter-spacing: 2px; color: #c9a7ff; text-transform: uppercase;
+  }
+  .nlbl-goals-card-count { font-size: 24px; font-weight: 800; margin: 6px 0; }
+  .nlbl-goals-card-count span { color: #b9a5e8; font-size: 16px; font-weight: 600; }
+  .nlbl-goals-card .nlbl-goals-bar { height: 9px; margin: 8px 0 6px; }
+  .nlbl-goals-card .nlbl-goals-bar-fill {
+    background: linear-gradient(90deg, #8b5cf6, #c084fc);
+  }
+  .nlbl-goals-card-unit { font-size: 12px; color: #e6dcff; }
+  .nlbl-goals-card.hit { border: 1px solid rgba(255, 215, 0, .7); }
+  .nlbl-goals-promo {
+    background: rgba(255, 215, 0, .12);
+    border: 1px dashed rgba(255, 215, 0, .65);
+    border-radius: 14px; padding: 14px; text-align: center;
+    font-size: 14px; line-height: 1.5;
+  }
+  .nlbl-goals-promo.unlocked {
+    background: rgba(255, 215, 0, .25); border-style: solid;
+  }
+  .nlbl-goals-foot {
+    text-align: center; font-size: 12px; color: #b9a5e8; margin-top: 14px;
+  }
+              </style>
+              <section class="nlbl-goals" id="nlbl-goals" aria-label="No Limits Beyond Limitations order goals">
+                <div class="nlbl-goals-eyebrow">No Limits Beyond Limitations</div>
+                <div class="nlbl-goals-title">THE MISSION 🎯</div>
+                <p class="nlbl-goals-sub">Every order carries R.J. &amp; T-Mainney further.<br>Watch us climb — live, for real.</p>
+
+                <div class="nlbl-goals-founding">
+                  <div class="nlbl-goals-founding-head">
+                    <span>👑 <b>FOUNDING 100</b></span>
+                    <span class="nlbl-goals-founding-count"><span id="nlbl-goals-founding-now">0</span> / 100</span>
+                  </div>
+                  <div class="nlbl-goals-bar"><div class="nlbl-goals-bar-fill" id="nlbl-goals-founding-fill"></div></div>
+                  <div class="nlbl-goals-founding-note">Be one of the first 100 orders — ever. Founding members get their name on the Wall of Legends + first access to every drop.</div>
+                </div>
+
+                <div class="nlbl-goals-grid">
+                  <div class="nlbl-goals-card" id="nlbl-goals-card-today">
+                    <div class="nlbl-goals-card-label">Today</div>
+                    <div class="nlbl-goals-card-count"><span id="nlbl-goals-today-now">0</span> <span>/ 5</span></div>
+                    <div class="nlbl-goals-bar"><div class="nlbl-goals-bar-fill" id="nlbl-goals-today-fill"></div></div>
+                    <div class="nlbl-goals-card-unit">orders</div>
+                  </div>
+                  <div class="nlbl-goals-card" id="nlbl-goals-card-week">
+                    <div class="nlbl-goals-card-label">This Week</div>
+                    <div class="nlbl-goals-card-count"><span id="nlbl-goals-week-now">0</span> <span>/ 25</span></div>
+                    <div class="nlbl-goals-bar"><div class="nlbl-goals-bar-fill" id="nlbl-goals-week-fill"></div></div>
+                    <div class="nlbl-goals-card-unit">orders</div>
+                  </div>
+                  <div class="nlbl-goals-card" id="nlbl-goals-card-month">
+                    <div class="nlbl-goals-card-label">This Month</div>
+                    <div class="nlbl-goals-card-count"><span id="nlbl-goals-month-now">0</span> <span>/ 100</span></div>
+                    <div class="nlbl-goals-bar"><div class="nlbl-goals-bar-fill" id="nlbl-goals-month-fill"></div></div>
+                    <div class="nlbl-goals-card-unit">orders</div>
+                  </div>
+                </div>
+
+                <div class="nlbl-goals-promo" id="nlbl-goals-promo">
+                  🎁 <b>Hit the month goal → everybody wins:</b><br>
+                  a celebration drop + a free legendary design release for everybody.
+                </div>
+
+                <div class="nlbl-goals-foot">
+                  <span id="nlbl-goals-pieces">584</span> pieces live · New drops weekly · For R.J. &amp; T-Mainney 🕊️
+                </div>
+              </section>
+              <script>
+(function () {
+  "use strict";
+
+  // ---- CONFIG ------------------------------------------------------------
+  // Public aggregate-counts endpoint (api/shop.js action=goals).
+  // Expected response: { success:true, ordersToday, ordersWeek, ordersMonth,
+  //                      totalOrders, goals:{today,week,month,founding} }
+  // When integrated on the site this stays a same-origin relative URL.
+  var GOALS_ENDPOINT = "/api/shop?action=goals";
+  // Live catalog (public, CORS-open) — the "pieces live" count is real today.
+  var CATALOG_ENDPOINT = "/api/shop?action=list";
+
+  // Honest fallback numbers if the goals endpoint is unreachable.
+  // Zero sales so far — that is the point. Being first is the flex.
+  var FALLBACK = {
+    ordersToday: 0, ordersWeek: 0, ordersMonth: 0, totalOrders: 0,
+    goals: { today: 5, week: 25, month: 100, founding: 100 }
+  };
+  // ------------------------------------------------------------------------
+
+  function pct(now, goal) {
+    if (!goal || goal <= 0) return 0;
+    return Math.min(100, Math.round((now / goal) * 1000) / 10);
+  }
+
+  function setBar(nowId, fillId, now, goal) {
+    var nowEl = document.getElementById(nowId);
+    var fillEl = document.getElementById(fillId);
+    if (nowEl) nowEl.textContent = String(now);
+    if (fillEl) fillEl.style.width = pct(now, goal) + "%";
+  }
+
+  function render(d) {
+    var g = d.goals || FALLBACK.goals;
+    setBar("nlbl-goals-founding-now", "nlbl-goals-founding-fill", d.totalOrders, g.founding);
+    setBar("nlbl-goals-today-now", "nlbl-goals-today-fill", d.ordersToday, g.today);
+    setBar("nlbl-goals-week-now", "nlbl-goals-week-fill", d.ordersWeek, g.week);
+    setBar("nlbl-goals-month-now", "nlbl-goals-month-fill", d.ordersMonth, g.month);
+
+    [["nlbl-goals-card-today", d.ordersToday, g.today],
+     ["nlbl-goals-card-week", d.ordersWeek, g.week],
+     ["nlbl-goals-card-month", d.ordersMonth, g.month]].forEach(function (row) {
+      var card = document.getElementById(row[0]);
+      if (card) card.classList.toggle("hit", row[1] >= row[2]);
+    });
+
+    if (d.ordersMonth >= g.month) {
+      var promo = document.getElementById("nlbl-goals-promo");
+      if (promo) {
+        promo.classList.add("unlocked");
+        promo.innerHTML = "🎉 <b>MONTH GOAL SMASHED!</b><br>" +
+          "Thank you for carrying the mission — celebration drop + free legendary design release coming for everybody.";
+      }
+    }
+  }
+
+  function loadGoals() {
+    fetch(GOALS_ENDPOINT, { headers: { "Accept": "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error("goals " + r.status); return r.json(); })
+      .then(function (d) {
+        if (!d || d.success !== true) throw new Error("goals shape");
+        render(d);
+      })
+      .catch(function () {
+        // Endpoint not live yet (or offline): show honest current numbers.
+        render(FALLBACK);
+      });
+  }
+
+  function loadPieces() {
+    fetch(CATALOG_ENDPOINT, { headers: { "Accept": "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error("catalog " + r.status); return r.json(); })
+      .then(function (d) {
+        var total = (d && typeof d.total === "number") ? d.total
+          : (d && Array.isArray(d.products) ? d.products.length : null);
+        if (total !== null) {
+          document.getElementById("nlbl-goals-pieces").textContent = String(total);
+        }
+      })
+      .catch(function () { /* keep last-known count in the markup */ });
+  }
+
+  render(FALLBACK);   // paint instantly, then upgrade with live data
+  loadGoals();
+  loadPieces();
+  setInterval(loadGoals, 60000);  // refresh counts every minute
+})();
+              </script>
+            </section>
+
             <!-- “Story of the Brothers” section -->
             <section id="story" class="story-section journey-section">
               <div class="story-inner">

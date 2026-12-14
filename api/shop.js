@@ -405,6 +405,45 @@ const actions = {
     const products = await getMergedCatalog(cacheMode);
     return res.status(200).json({ success: true, products, total: products.length, featuredCount: products.filter(p => p.featured).length, cacheMode });
   },
+  // Public mission-goals counts: aggregate paid-order counts only.
+  // No emails, amounts, or product ids ever leave through here.
+  goals: async (req, res) => {
+    const goals = { today: 5, week: 25, month: 100, founding: 100 };
+    try {
+      await ensureProductsSchema(pool);
+      const { rows } = await pool.query(`
+        SELECT
+          count(*) FILTER (
+            WHERE (created_at AT TIME ZONE 'America/Denver')::date
+                = (now() AT TIME ZONE 'America/Denver')::date
+          ) AS orders_today,
+          count(*) FILTER (
+            WHERE date_trunc('week', created_at AT TIME ZONE 'America/Denver')
+                = date_trunc('week', now() AT TIME ZONE 'America/Denver')
+          ) AS orders_week,
+          count(*) FILTER (
+            WHERE date_trunc('month', created_at AT TIME ZONE 'America/Denver')
+                = date_trunc('month', now() AT TIME ZONE 'America/Denver')
+          ) AS orders_month,
+          count(*) AS total_orders
+        FROM orders
+        WHERE upper(coalesce(status, '')) IN ('COMPLETED', 'PAID', 'CAPTURED')
+      `);
+      const r = rows[0] || {};
+      res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+      return res.status(200).json({
+        success: true,
+        ordersToday: Number(r.orders_today || 0),
+        ordersWeek: Number(r.orders_week || 0),
+        ordersMonth: Number(r.orders_month || 0),
+        totalOrders: Number(r.total_orders || 0),
+        goals,
+      });
+    } catch (err) {
+      console.error('Goals counts unavailable:', err.message);
+      return res.status(503).json({ success: false, error: 'Goals unavailable' });
+    }
+  },
   get: async (req, res, cacheMode) => {
     const { id } = req.query;
     const products = await getMergedCatalog(cacheMode);
