@@ -148,7 +148,7 @@ async function fetchAllShopProducts() {
   // A page that errors is retried once — a transient failure on an early
   // page must not silently drop every page after it.
   const pages = [];
-  for (let page = 2; page <= 12; page++) pages.push(page);
+  for (let page = 2; page <= 30; page++) pages.push(page); // 685 products = 14 pages (2026-12-14 wave); cap raised from 12
   const results = await Promise.all(
     pages.map(async (page) => {
       try {
