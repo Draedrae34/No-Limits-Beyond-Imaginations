@@ -184,7 +184,7 @@ async function fetchAllShopProducts() {
 // provider 14 ArtsAdd): Printify has no sewn-garment mockup for this
 // blueprint — its "mockup" is the flat cut-and-sew pattern (dashed cut
 // lines, gray seam allowances, gray pocket/zipper blocks), which reads
-// as a sewing pattern, not a product a customer would wear. These 7
+// as a sewing pattern, not a product a customer would wear. These 13
 // products instead show a realistic finished-jacket photo stored in
 // public/mockups/. Match by Printify product id so no other product
 // is affected. The mockup shows the BACK of the jacket, where each
@@ -200,6 +200,15 @@ const VARSITY_MOCKUP_OVERRIDES = {
   '6b1285d3528c6390880e756c': '/mockups/varsity-giles-34.jpg',
   '6b1285d6608be6f87408eaa8': '/mockups/varsity-giles-10.jpg',
   '6b1285d9528c6390880e7574': '/mockups/varsity-giles-24.jpg',
+  // Women's AOP varsity (Dec 15, 2026): finished-jacket mockups hosted
+  // on Printify image storage (binary JPGs can't go through push_files);
+  // local copies in files/varsity-mockups/ if ever moved to public/mockups/.
+  '6b15d728d19229c65205d7d1': 'https://pfy-prod-image-storage.s3.us-east-2.amazonaws.com/26480921/f7535709-4f20-49c4-b5e7-e9c39175d918',
+  '6b15d735cde078f568103c09': 'https://pfy-prod-image-storage.s3.us-east-2.amazonaws.com/26480921/19635c10-e710-43a2-8ce2-50c1d29e2b20',
+  '6b15d6f4d3cf4df8eb0ea80b': 'https://pfy-prod-image-storage.s3.us-east-2.amazonaws.com/26480921/3d361117-1f57-4599-87ba-89e7638bc0fe',
+  '6b11a4ce7ced742ca40bd6b7': 'https://pfy-prod-image-storage.s3.us-east-2.amazonaws.com/26480921/abaddfca-4077-4a97-a530-a0e5b493a0f2',
+  '6b15d7411dc2407ff90785cd': 'https://pfy-prod-image-storage.s3.us-east-2.amazonaws.com/26480921/9d1806ea-9e66-4103-b95e-24a1b28a348a',
+  '6b15d71ce0889f5f13080452': 'https://pfy-prod-image-storage.s3.us-east-2.amazonaws.com/26480921/5e2da2db-8efe-4fb0-be2c-6a4eda5a5462',
 };
 
 // full-catalog fetch and the single-page fetch (the shop loads page by
