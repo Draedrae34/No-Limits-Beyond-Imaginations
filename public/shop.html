@@ -4,6 +4,13 @@
   <meta charset="UTF-8" />
   <title>No Limits Beyond Limitations – Cosmic Shop</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="684 galaxy pieces honoring R.J. & T-Mainney — clothing, home decor, jewelry and more for every age. Made to order, ships ~5–14 business days (US). 10% off your first order with FOUNDING10." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="No Limits Beyond Limitations – Cosmic Shop" />
+  <meta property="og:description" content="Born from memory. Forged in the stars. 684 pieces, every age, every style — 10% off your first order with FOUNDING10." />
+  <meta property="og:url" content="https://no-limits-beyond-limitations.vercel.app/shop.html" />
+  <meta property="og:image" content="https://no-limits-beyond-limitations.vercel.app/favicon.png" />
+  <meta name="twitter:card" content="summary" />
 
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -73,10 +80,18 @@
           <button class="btn-primary" data-scroll-target="#shop-grid">
             Enter the Cosmic Vault
           </button>
+          <a class="btn-ghost" href="shop.html?maxPrice=30&sort=price-asc" style="display:inline-flex;align-items:center;min-height:44px;">✨ Start under $30</a>
           <button class="btn-ghost" id="memorial-mode-toggle">
             Memorial Mode: <span id="memorial-mode-label">Off</span>
           </button>
         </div>
+        <p class="shop-trust-strip" style="margin-top:1rem;color:#ffe9a8;font-size:.95rem;">
+          🎉 <strong>FOUNDING10</strong> = 10% off your first order · 🔒 Secure checkout by PayPal ·
+          🛠️ Made to order, ships ~5–14 business days (US) ·
+          <a href="shipping.html" style="color:#FFD700;">Shipping</a> ·
+          <a href="returns.html" style="color:#FFD700;">Returns</a> ·
+          <a href="contact.html" style="color:#FFD700;">Contact</a>
+        </p>
       </div>
     </header>
 
@@ -92,6 +107,16 @@
         <div class="shop-filter-group">
           <span class="shop-filter-label">Search</span>
           <input type="text" id="product-search" class="shop-search-input" placeholder="Search the cosmos…" />
+        </div>
+        <div class="shop-filter-group">
+          <span class="shop-filter-label">Sort</span>
+          <select id="sort-select" class="shop-search-input" aria-label="Sort products" style="min-height:44px;">
+            <option value="featured">Featured</option>
+            <option value="price-asc">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
+            <option value="name">Name A–Z</option>
+          </select>
+          <button type="button" id="under30-toggle" class="filter-pill" style="min-height:44px;margin-top:.5rem;">Under $30</button>
         </div>
       </div>
     </section>
@@ -120,6 +145,7 @@
             <div class="modal-price-row">
               <span class="modal-price" id="modal-price"></span>
             </div>
+            <p style="color:#cbb8ff;font-size:.9rem;">Made to order just for you · ships ~5–14 business days (US) · damaged/misprinted? We replace or refund within 30 days. <a href="shipping.html" style="color:#FFD700;">Shipping</a> · <a href="returns.html" style="color:#FFD700;">Returns</a></p>
             <div class="modal-actions">
               <button class="btn-ghost" id="modal-add-to-bag" type="button">
                 Add to Cart
@@ -138,6 +164,11 @@
         <button class="paypal-close" id="paypal-close" type="button" aria-label="Close PayPal checkout">&times;</button>
         <h2 id="paypal-product-title">PayPal Checkout</h2>
         <p id="paypal-checkout-status"></p>
+        <div class="discount-box" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.75rem 0;">
+          <input class="discount-input" type="text" placeholder="Discount code (try FOUNDING10)" aria-label="Discount code" style="flex:1;min-width:160px;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid rgba(255,215,0,.4);background:rgba(0,0,0,.35);color:#fff;" />
+          <button class="discount-apply btn-ghost" type="button" style="min-height:44px;">Apply</button>
+          <span class="discount-msg" style="flex-basis:100%;font-size:.9rem;color:#ffe9a8;"></span>
+        </div>
         <div id="paypal-button-container"></div>
       </div>
     </div>
@@ -168,6 +199,11 @@
       <div id="cart-items" class="cart-items"></div>
       <p id="cart-empty" class="cart-empty">Your cart is empty.</p>
       <div class="cart-foot">
+        <div class="discount-box" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.75rem 0;">
+          <input class="discount-input" type="text" placeholder="Discount code (try FOUNDING10)" aria-label="Discount code" style="flex:1;min-width:160px;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid rgba(255,215,0,.4);background:rgba(0,0,0,.35);color:#fff;" />
+          <button class="discount-apply btn-ghost" type="button" style="min-height:44px;">Apply</button>
+          <span class="discount-msg" style="flex-basis:100%;font-size:.9rem;color:#ffe9a8;"></span>
+        </div>
         <div class="cart-subtotal-row">
           <span>Subtotal</span>
           <span id="cart-subtotal">$0.00</span>

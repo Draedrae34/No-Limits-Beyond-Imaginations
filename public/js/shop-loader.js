@@ -54,6 +54,11 @@ class NLBLShopLoader {
     // reads this (via the URL) to show the order number and product.
     this.lastCompletedOrder = null;
     this.cartCheckoutQueue = [];
+    // Deep-link / social-traffic params: ?sort=price-asc&maxPrice=30&product=<id>
+    const params = new URLSearchParams(window.location.search);
+    this.sortMode = params.get("sort") || "featured";
+    this.maxPrice = Number(params.get("maxPrice")) || null;
+    this.deepLinkProductId = params.get("product") || null;
 
     this.init();
   }
@@ -91,6 +96,11 @@ class NLBLShopLoader {
     this.updateCartCount();
     this.renderCart();
     this.renderCategoryOptions();
+    if (this.sortMode !== "featured" || this.maxPrice) this.renderProducts(this.currentFilter);
+    if (this.deepLinkProductId) {
+      const target = this.products.find((p) => String(p.id) === String(this.deepLinkProductId));
+      if (target) this.openProductModal(target);
+    }
   }
 
   getGridContainer() {
@@ -145,16 +155,19 @@ class NLBLShopLoader {
     const limit = 50;
     try {
       while (true) {
-        const apiResponse = await fetch(`/api/shop?action=list&page=${page}&limit=${limit}`);
-        if (!apiResponse.ok) {
-          console.warn("Shop API page failed:", apiResponse.status);
-          break;
-        }
-        const apiData = await apiResponse.json();
-        if (!apiData.products || !Array.isArray(apiData.products)) {
-          console.warn("Invalid shop product payload on page", page);
-          break;
-        }
+        // Fetch 4 pages in parallel (CDN-cached server-side), append in order.
+        const batchPages = [page, page + 1, page + 2, page + 3];
+        const batch = await Promise.all(batchPages.map(async (p) => {
+          try {
+            const r = await fetch(`/api/shop?action=list&page=${p}&limit=${limit}`);
+            if (!r.ok) return null;
+            const d = await r.json();
+            return Array.isArray(d.products) ? d : null;
+          } catch (e) { return null; }
+        }));
+        let stop = false;
+        for (const apiData of batch) {
+        if (!apiData) { stop = true; break; }
         const items = apiData.products.map((product) => this.normalizeProduct(product));
         // Dedupe by normalized title across pages (same rule the server
         // uses for the full catalog), so a duplicate never shows twice.
@@ -168,8 +181,10 @@ class NLBLShopLoader {
         this.appendProducts(fresh);
         this.renderCategoryOptions();
         this.updateLoadingProgress();
-        if (!apiData.hasMore || items.length < limit) break;
-        page++;
+        if (!apiData.hasMore || items.length < limit) { stop = true; break; }
+        }
+        if (stop) break;
+        page += 4;
         if (page > 50) break; // safety cap
       }
     } catch (apiError) {
@@ -253,6 +268,7 @@ class NLBLShopLoader {
     if (this.currentFilter && this.currentFilter !== "all") {
       if ((product.category || "").toLowerCase() !== this.currentFilter.toLowerCase()) return false;
     }
+    if (this.maxPrice && Number(product.price) > this.maxPrice) return false;
     const searchInput = document.getElementById("product-search");
     const query = this.normalizeSearchText(
       queryOverride !== undefined ? queryOverride : (searchInput ? searchInput.value : "")
@@ -356,13 +372,19 @@ class NLBLShopLoader {
     `;
    }
 
+  sortedProducts(list) {
+    const arr = [...list];
+    if (this.sortMode === "price-asc") arr.sort((a, b) => Number(a.price) - Number(b.price));
+    else if (this.sortMode === "price-desc") arr.sort((a, b) => Number(b.price) - Number(a.price));
+    else if (this.sortMode === "name") arr.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return arr;
+  }
+
   renderProducts(filter = "all") {
     const container = this.getGridContainer();
     if (!container) return;
 
-    const filtered = filter === "all"
-      ? this.products
-      : this.products.filter(p => (p.category || "").toLowerCase() === filter.toLowerCase());
+    const filtered = this.sortedProducts(this.products.filter(p => this.matchesCurrentView(p)));
 
     container.innerHTML = filtered.length
       ? filtered.map(p => this.createProductCard(p)).join("")
@@ -445,7 +467,7 @@ class NLBLShopLoader {
     // highlighted must not return hoodies. matchesCurrentView applies
     // both the filter and the query; an empty query just shows the
     // filtered category.
-    const filtered = this.products.filter((product) => this.matchesCurrentView(product, query));
+    const filtered = this.sortedProducts(this.products.filter((product) => this.matchesCurrentView(product, query)));
 
     const container = this.getGridContainer();
     if (!container) return;
@@ -473,6 +495,43 @@ class NLBLShopLoader {
         this.searchProducts(event.target.value);
       });
     }
+
+    const sortSelect = document.getElementById("sort-select");
+    if (sortSelect) {
+      sortSelect.value = this.sortMode;
+      sortSelect.addEventListener("change", (event) => {
+        this.sortMode = event.target.value || "featured";
+        this.renderProducts(this.currentFilter);
+      });
+    }
+    const under30Btn = document.getElementById("under30-toggle");
+    if (under30Btn) {
+      const syncUnder30 = () => under30Btn.classList.toggle("active", !!this.maxPrice);
+      syncUnder30();
+      under30Btn.addEventListener("click", () => {
+        this.maxPrice = this.maxPrice ? null : 30;
+        if (this.maxPrice) { this.sortMode = "price-asc"; if (sortSelect) sortSelect.value = "price-asc"; }
+        syncUnder30();
+        this.renderProducts(this.currentFilter);
+      });
+    }
+
+    // Discount code inputs (cart drawer + checkout panel share state).
+    document.querySelectorAll(".discount-apply").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const wrap = btn.closest(".discount-box");
+        const input = wrap ? wrap.querySelector(".discount-input") : null;
+        const msg = wrap ? wrap.querySelector(".discount-msg") : null;
+        const ok = this.setDiscountCode(input ? input.value : "");
+        if (msg) msg.textContent = ok
+          ? "FOUNDING10 applied — 10% off at checkout. 🎉"
+          : "That code isn't valid. Try FOUNDING10 for 10% off your first order.";
+        if (ok && this.currentPaypalProduct) this.renderPaypalButton();
+      });
+    });
+    document.querySelectorAll(".discount-input").forEach((input) => {
+      if (this.getDiscountCode()) input.value = this.getDiscountCode();
+    });
 
     // Memorial Mode toggle (previously wired by the orphaned shop.js).
     const memorialToggle = document.getElementById("memorial-mode-toggle");
@@ -551,6 +610,25 @@ class NLBLShopLoader {
     return Number(product.price) || 0;
   }
 
+  // FOUNDING10 — Founding 100 first-order code, 10% off. The server
+  // re-verifies the discounted amount against Printify's variant price.
+  getDiscountCode() {
+    try { return (localStorage.getItem("nlbl-discount") || "").toUpperCase(); } catch (e) { return ""; }
+  }
+  discountRate() { return this.getDiscountCode() === "FOUNDING10" ? 0.10 : 0; }
+  applyDiscount(amount) {
+    return Math.round(amount * (1 - this.discountRate()) * 100) / 100;
+  }
+  setDiscountCode(code) {
+    const clean = String(code || "").trim().toUpperCase();
+    try {
+      if (clean) localStorage.setItem("nlbl-discount", clean);
+      else localStorage.removeItem("nlbl-discount");
+    } catch (e) {}
+    this.renderCart();
+    return clean === "FOUNDING10";
+  }
+
   openProductModal(product) {
     const modal = document.getElementById("product-modal");
     if (!modal) return;
@@ -564,6 +642,11 @@ class NLBLShopLoader {
     if (window.NLBLTrack) window.NLBLTrack("product_view", { product_id: product.id, product_title: product.name || product.title, price: Number(product.displayPrice || product.price) || null });
 
     this.modalProduct = product;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("product", product.id);
+      window.history.replaceState(null, "", url);
+    } catch (e) {}
     const variants = this.getEnabledVariants(product);
     // Default to the first enabled variant (usually the smallest size).
     this.selectedVariant = variants[0] || null;
@@ -756,7 +839,12 @@ class NLBLShopLoader {
       btn.addEventListener("click", () => this.removeCartLine(Number(btn.dataset.line)));
     });
     if (emptyEl) emptyEl.style.display = this.cart.length ? "none" : "block";
-    if (subtotalEl) subtotalEl.textContent = this.formatPrice(this.getCartTotal());
+    if (subtotalEl) {
+      const total = this.getCartTotal();
+      subtotalEl.textContent = this.discountRate()
+        ? `${this.formatPrice(this.applyDiscount(total))} (FOUNDING10 −10%, was ${this.formatPrice(total)})`
+        : this.formatPrice(total);
+    }
     if (checkoutBtn) checkoutBtn.disabled = this.cart.length === 0;
   }
 
@@ -962,10 +1050,10 @@ class NLBLShopLoader {
 
     const variant = this.selectedVariant;
     const variantId = variant?.id || product.variant_id || "";
-    const amount = this.getCheckoutPrice(product, variant);
+    const amount = this.applyDiscount(this.getCheckoutPrice(product, variant));
 
     container.innerHTML = "";
-    status.textContent = `Paying for ${product.name}${variant ? ` (${variant.title})` : ""}...`;
+    status.textContent = `Paying ${this.formatPrice(amount)} for ${product.name}${variant ? ` (${variant.title})` : ""}${this.discountRate() ? " — FOUNDING10 applied" : ""}. Made to order, ships in ~5–14 business days (US). Secure checkout by PayPal.`;
 
     window.paypal
       .Buttons({
@@ -983,8 +1071,8 @@ class NLBLShopLoader {
             application_context: { shipping_preference: 'GET_FROM_FILE' },
             purchase_units: [
               {
-                amount: { value: amount.toFixed(2) },
-                description: variant ? `${product.name} — ${variant.title}` : product.name,
+                amount: { value: this.applyDiscount(this.getCheckoutPrice(product, variant)).toFixed(2) },
+                description: (variant ? `${product.name} — ${variant.title}` : product.name) + (this.discountRate() ? " (FOUNDING10 -10%)" : ""),
                 custom_id: String(product.id),
               },
             ],
@@ -1002,7 +1090,8 @@ class NLBLShopLoader {
               orderID: order.id,
               productID: product.id,
               variantID: variantId,
-              amount,
+              amount: this.applyDiscount(this.getCheckoutPrice(product, variant)),
+              discountCode: this.getDiscountCode() || undefined,
             }),
           });
 
