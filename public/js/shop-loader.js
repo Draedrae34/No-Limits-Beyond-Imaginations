@@ -561,6 +561,7 @@ class NLBLShopLoader {
     const priceEl = document.getElementById("modal-price");
     const variantsEl = document.getElementById("modal-variants");
     if (!imageEl || !titleEl || !descEl || !priceEl) return;
+    if (window.NLBLTrack) window.NLBLTrack("product_view", { product_id: product.id, product_title: product.name || product.title, price: Number(product.displayPrice || product.price) || null });
 
     this.modalProduct = product;
     const variants = this.getEnabledVariants(product);
@@ -703,6 +704,7 @@ class NLBLShopLoader {
   // --- Cart drawer ---
 
   addToCart(product, variant) {
+    if (window.NLBLTrack) window.NLBLTrack("add_to_cart", { product_id: product.id, product_title: product.name || product.title, price: Number((variant && variant.price) || product.price) || null });
     const v = variant || {
       id: product.variant_id || "",
       title: "One size",
@@ -849,6 +851,7 @@ class NLBLShopLoader {
       this.showError("No product selected for checkout.");
       return;
     }
+    if (window.NLBLTrack) window.NLBLTrack("checkout_start", { product_id: product.id, product_title: product.name || product.title, price: Number((variant && variant.price) || product.price) || null });
     this.currentPaypalProduct = product;
     this.selectedVariant = variant || null;
     this.onOrderComplete = typeof opts.onOrderComplete === "function" ? opts.onOrderComplete : null;
