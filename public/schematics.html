@@ -3,441 +3,428 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NLBL Schematics — Mission Control</title>
+<title>NLBL Schematics — Live Command Center</title>
 <!--
-  NLBL LIVE SCHEMATICS — Aundrae's private mission control.
-  Same auth pattern as workshop.html: the page shell is static, but every
-  order/revenue number comes from the auth-gated GET /api/orders, so without
-  his workshop login cookie the tiles show LOCKED — never fake numbers.
-  Products-live count comes from the public shop API. Refreshes every 30s.
+  NLBL LIVE SCHEMATICS v2 — Aundrae's private graphic command center.
+  Real first-party data only: GET /api/shop?action=analytics (workshop-session
+  auth, no-store) + action=goals + /api/health + catalog count.
+  No fake numbers ever — zeros stay zero. Payer emails are never fetched
+  or rendered. Without his workshop login, detailed panels show LOCKED.
+  Auto-refreshes every 12s. All times America/Denver.
 -->
 <style>
-  :root {
-    --bg: #0b0520; --panel: rgba(255,255,255,.06); --panel-edge: rgba(201,167,255,.25);
-    --gold: #ffd700; --purple: #8b5cf6; --lav: #c9a7ff; --text: #fff; --muted: #b9a5e8;
-    --green: #34d399; --red: #f87171;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; padding: 16px 12px 40px; color: var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    background:
-      radial-gradient(ellipse 90% 40% at 50% -5%, rgba(139,92,246,.5), transparent),
-      radial-gradient(ellipse 60% 30% at 90% 10%, rgba(255,215,0,.12), transparent),
-      linear-gradient(170deg, #12082b, #1d0b45 55%, #160a33);
-    min-height: 100vh;
-  }
-  .wrap { max-width: 980px; margin: 0 auto; }
-  header { text-align: center; margin-bottom: 14px; }
-  .eyebrow { letter-spacing: 3px; font-size: 11px; color: var(--lav); text-transform: uppercase; }
-  h1 { margin: 6px 0 2px; font-size: 28px; font-weight: 800; letter-spacing: .5px; }
-  .tagline { color: #e6dcff; font-size: 13px; margin: 0; }
-  .statusbar {
-    display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; align-items: center;
-    background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 99px;
-    padding: 9px 16px; margin: 14px auto; font-size: 13px; max-width: 760px;
-  }
-  .live-dot {
-    width: 10px; height: 10px; border-radius: 50%; background: var(--green);
-    display: inline-block; margin-right: 6px; animation: pulse 1.6s infinite;
-  }
-  @keyframes pulse {
-    0% { box-shadow: 0 0 0 0 rgba(52,211,153,.55); }
-    70% { box-shadow: 0 0 0 9px rgba(52,211,153,0); }
-    100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); }
-  }
-  .statusbar .dim { color: var(--muted); }
-  button {
-    font: inherit; cursor: pointer; border-radius: 99px; padding: 6px 14px;
-    border: 1px solid rgba(255,215,0,.6); background: rgba(255,215,0,.12); color: #ffe9a8;
-  }
-  button:active { transform: scale(.97); }
-  .banner {
-    display: none; text-align: center; font-weight: 800; letter-spacing: 1px;
-    background: repeating-linear-gradient(45deg, #7c2d12, #7c2d12 14px, #9a3412 14px, #9a3412 28px);
-    border: 1px solid #fb923c; border-radius: 12px; padding: 10px; margin-bottom: 14px; font-size: 14px;
-  }
-  .banner.on { display: block; }
-  .locked-note {
-    display: none; background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.5);
-    border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; font-size: 14px; line-height: 1.55;
-  }
-  .locked-note.on { display: block; }
-  .locked-note a { color: var(--gold); }
-  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
-  @media (min-width: 720px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
-  .tile {
-    background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 16px;
-    padding: 16px 14px; text-align: center;
-  }
-  .tile.hero { border-color: rgba(255,215,0,.55); background: rgba(255,215,0,.07); }
-  .tile-label { font-size: 11px; letter-spacing: 2px; color: var(--lav); text-transform: uppercase; }
-  .tile-value { font-size: 34px; font-weight: 800; margin: 6px 0 2px; line-height: 1.1; }
-  .tile.hero .tile-value { color: var(--gold); }
-  .tile-sub { font-size: 12px; color: var(--muted); }
-  .tile.locked .tile-value { color: var(--muted); font-size: 22px; padding: 6px 0; }
-  .panel {
-    background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 16px;
-    padding: 18px 16px; margin-bottom: 14px;
-  }
-  .panel h2 { margin: 0 0 14px; font-size: 16px; letter-spacing: 1.5px; text-transform: uppercase; }
-  .goal-row { margin-bottom: 16px; }
-  .goal-row:last-child { margin-bottom: 0; }
-  .goal-head { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 7px; }
-  .goal-head b { letter-spacing: .5px; }
-  .goal-head .count { font-weight: 800; }
-  .goal-head .count span { color: var(--muted); font-weight: 600; }
-  .bar { height: 13px; background: rgba(255,255,255,.14); border-radius: 99px; overflow: hidden; }
-  .bar-fill { height: 100%; width: 0%; border-radius: 99px; transition: width 1s ease;
-    background: linear-gradient(90deg, var(--purple), #c084fc); }
-  .bar-fill.gold { background: linear-gradient(90deg, var(--gold), #ff9d00); }
-  .order {
-    display: flex; justify-content: space-between; gap: 10px; align-items: baseline;
-    padding: 11px 2px; border-bottom: 1px solid rgba(201,167,255,.15); font-size: 14px;
-  }
-  .order:last-child { border-bottom: none; }
-  .order-title { font-weight: 700; }
-  .order-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .order-amt { font-weight: 800; color: var(--gold); white-space: nowrap; }
-  .empty { text-align: center; color: #e6dcff; padding: 18px 8px; font-size: 15px; line-height: 1.6; }
-  .health-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 14px; }
-  @media (min-width: 720px) { .health-grid { grid-template-columns: repeat(4, 1fr); } }
-  .health-item { background: rgba(255,255,255,.05); border-radius: 12px; padding: 12px; text-align: center; }
-  .health-item .k { font-size: 11px; letter-spacing: 1.5px; color: var(--lav); text-transform: uppercase; }
-  .health-item .v { font-weight: 800; margin-top: 5px; font-size: 16px; }
-  .ok { color: var(--green); } .bad { color: var(--red); } .unknown { color: var(--muted); }
-  footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 20px; line-height: 1.7; }
+  :root{--panel:rgba(24,12,56,.72);--edge:rgba(201,167,255,.28);--gold:#ffd700;--purple:#8b5cf6;
+    --lav:#c9a7ff;--text:#fff;--muted:#b9a5e8;--green:#34d399;--red:#f87171;--cyan:#22d3ee;--pink:#f472b6}
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;
+    padding:18px 12px 48px;overflow-x:hidden;background:
+      radial-gradient(ellipse 90% 42% at 50% -5%,rgba(139,92,246,.55),transparent),
+      radial-gradient(ellipse 55% 30% at 92% 12%,rgba(255,215,0,.13),transparent),
+      radial-gradient(ellipse 60% 35% at 5% 85%,rgba(34,211,238,.10),transparent),
+      linear-gradient(170deg,#0d0530,#1d0b45 55%,#0a0424)}
+  #stars{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.8}
+  .wrap{max-width:1080px;margin:0 auto;position:relative;z-index:1}
+  header{text-align:center;margin-bottom:6px}
+  .eyebrow{letter-spacing:4px;font-size:11px;color:var(--lav);text-transform:uppercase}
+  h1{margin:6px 0 2px;font-size:clamp(26px,6vw,40px);font-weight:900;
+     background:linear-gradient(90deg,#fff,var(--gold),var(--lav),#fff);background-size:200% 100%;
+     -webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 7s linear infinite}
+  @keyframes shine{to{background-position:200% 0}}
+  .tagline{color:#e6dcff;font-size:13px;margin:0}
+  .statusbar{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;align-items:center;
+    background:var(--panel);border:1px solid var(--edge);border-radius:99px;padding:9px 16px;
+    margin:14px auto;max-width:820px;font-size:13px;backdrop-filter:blur(6px)}
+  .live-dot{width:10px;height:10px;border-radius:50%;background:var(--green);display:inline-block;margin-right:6px;animation:pulse 1.6s infinite}
+  .live-dot.off{background:var(--red);animation:none}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 10px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+  .dim{color:var(--muted)}
+  button{font:inherit;cursor:pointer;border-radius:99px;padding:6px 14px;border:1px solid rgba(255,215,0,.6);
+    background:rgba(255,215,0,.12);color:#ffe9a8}
+  button:active{transform:scale(.96)}
+  button.seg{border-color:var(--edge);background:rgba(255,255,255,.05);color:var(--muted);padding:5px 12px;font-size:12px}
+  button.seg.on{background:linear-gradient(90deg,rgba(139,92,246,.55),rgba(255,215,0,.30));color:#fff;border-color:var(--gold)}
+  .locked-note{display:none;background:rgba(248,113,113,.10);border:1px solid rgba(248,113,113,.55);
+    border-radius:16px;padding:16px;margin-bottom:14px;font-size:14px;line-height:1.6;text-align:center}
+  .locked-note.on{display:block} .locked-note a{color:var(--gold);font-weight:700}
+  .panel{background:var(--panel);border:1px solid var(--edge);border-radius:20px;padding:18px 16px;
+    margin-bottom:14px;backdrop-filter:blur(6px);box-shadow:0 10px 34px rgba(0,0,0,.35)}
+  .panel h2{margin:0 0 4px;font-size:15px;letter-spacing:2.5px;text-transform:uppercase;color:var(--lav)}
+  .panel .sub{font-size:12px;color:var(--muted);margin:0 0 12px}
+  .panel-head{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+  .segs{display:flex;gap:6px;flex-wrap:wrap}
+  .orbs{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:14px}
+  @media(min-width:760px){.orbs{grid-template-columns:repeat(4,1fr)}}
+  .orb{position:relative;text-align:center;border-radius:20px;padding:20px 10px 16px;overflow:hidden;
+    background:var(--panel);border:1px solid var(--edge);backdrop-filter:blur(6px)}
+  .orb::before{content:"";position:absolute;inset:-40% -20% auto;height:75%;border-radius:50%;
+    background:radial-gradient(closest-side,var(--glow,rgba(139,92,246,.5)),transparent);filter:blur(8px)}
+  .orb .v{position:relative;font-size:clamp(30px,7vw,44px);font-weight:900;line-height:1.05}
+  .orb .l{position:relative;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:var(--lav);margin-top:4px}
+  .orb .s{position:relative;font-size:12px;color:var(--muted);margin-top:3px}
+  .orb.gold{border-color:rgba(255,215,0,.55);--glow:rgba(255,215,0,.38)} .orb.gold .v{color:var(--gold)}
+  .orb.cyan{--glow:rgba(34,211,238,.35)} .orb.pink{--glow:rgba(244,114,182,.35)}
+  .grid2{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px}
+  @media(min-width:860px){.grid2{grid-template-columns:1fr 1fr}.grid2 .panel{margin-bottom:0}}
+  svg.chart{width:100%;height:auto;display:block}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+  .empty{text-align:center;color:var(--muted);padding:22px 10px;font-size:14px;line-height:1.6}
+  .empty b{color:#e6dcff}
+  .fstage{display:grid;grid-template-columns:118px 1fr 96px;gap:10px;align-items:center;margin:9px 0;font-size:13px}
+  @media(max-width:520px){.fstage{grid-template-columns:92px 1fr 76px;font-size:12px}}
+  .fstage .name{color:#e6dcff;text-align:right}
+  .fbar-wrap{background:rgba(255,255,255,.06);border-radius:99px;height:26px;overflow:hidden}
+  .fbar{height:100%;border-radius:99px;transition:width .9s cubic-bezier(.22,1,.36,1);background:linear-gradient(90deg,var(--purple),var(--cyan))}
+  .fstage:nth-child(2) .fbar{background:linear-gradient(90deg,#7c3aed,var(--pink))}
+  .fstage:nth-child(3) .fbar{background:linear-gradient(90deg,#db2777,#fb923c)}
+  .fstage:nth-child(4) .fbar{background:linear-gradient(90deg,#ea580c,var(--gold))}
+  .fstage:nth-child(5) .fbar{background:linear-gradient(90deg,#059669,var(--green))}
+  .fstage .num{font-weight:800}.fstage .num small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+  .rings{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  @media(min-width:760px){.rings{grid-template-columns:repeat(4,1fr)}}
+  .ring{text-align:center}.ring svg{width:118px;height:118px;max-width:100%}
+  .ring .rl{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--lav);margin-top:2px}
+  .ring .rs{font-size:12px;color:var(--muted)}
+  .ring-track{fill:none;stroke:rgba(255,255,255,.09);stroke-width:10}
+  .ring-val{fill:none;stroke-width:10;stroke-linecap:round;transition:stroke-dashoffset 1s cubic-bezier(.22,1,.36,1)}
+  .ring-num{font-size:24px;font-weight:900;fill:#fff}.ring-of{font-size:11px;fill:var(--muted)}
+  .row{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:9px 2px;border-bottom:1px solid rgba(201,167,255,.14);font-size:13px}
+  .row:last-child{border-bottom:none}
+  .row .t{color:#f3edff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .m{color:var(--muted);font-size:12px}.row .n{font-weight:800;text-align:right}
+  .bar-mini{grid-column:1/-1;height:5px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+  .bar-mini i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--purple),var(--gold));transition:width .8s}
+  .feed .row{grid-template-columns:auto 1fr auto;align-items:center}
+  .badge{font-size:10px;letter-spacing:1px;text-transform:uppercase;padding:3px 8px;border-radius:99px;border:1px solid var(--edge);color:var(--lav);white-space:nowrap}
+  .badge.page_view{color:var(--cyan);border-color:rgba(34,211,238,.5)}
+  .badge.product_view{color:var(--pink);border-color:rgba(244,114,182,.5)}
+  .badge.add_to_cart{color:#fb923c;border-color:rgba(251,146,60,.5)}
+  .badge.checkout_start{color:var(--gold);border-color:rgba(255,215,0,.55)}
+  .health{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;font-size:13px}
+  @media(min-width:760px){.health{grid-template-columns:repeat(4,1fr)}}
+  .hcell{background:rgba(255,255,255,.04);border:1px solid rgba(201,167,255,.16);border-radius:14px;padding:12px;text-align:center}
+  .hcell .hv{font-size:20px;font-weight:900}.hcell .hl{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:var(--lav);margin-top:2px}
+  .ok{color:var(--green)}.bad{color:var(--red)}
+  footer{text-align:center;color:var(--muted);font-size:12px;line-height:1.7;margin-top:6px}
+  .flash{animation:flash .8s}@keyframes flash{0%{color:var(--gold)}100%{}}
 </style>
 </head>
 <body>
+<canvas id="stars"></canvas>
 <div class="wrap">
   <header>
     <div class="eyebrow">No Limits Beyond Limitations</div>
-    <h1>🛰️ LIVE SCHEMATICS</h1>
-    <p class="tagline">Mission control — the whole empire on one screen.</p>
+    <h1>🌌 LIVE SCHEMATICS</h1>
+    <p class="tagline">Real visitors. Real funnel. Real orders. Zero fake numbers — for R.J. &amp; T-Mainney.</p>
   </header>
-
   <div class="statusbar">
-    <span><span class="live-dot"></span><b>LIVE</b></span>
-    <span class="dim">Clock: <span id="clock">—</span> MT</span>
-    <span class="dim">Updated: <span id="updated">—</span></span>
-    <span class="dim">Next refresh: <span id="countdown">30</span>s</span>
+    <span><span class="live-dot" id="live-dot"></span><b id="live-label">LIVE</b></span>
+    <span class="dim" id="clock">— Denver</span>
+    <span class="dim" id="updated">loading…</span>
+    <span class="dim" id="countdown"></span>
     <button id="refresh-btn" type="button">↻ Refresh now</button>
   </div>
-
   <div class="locked-note" id="locked-note">
-    🔒 <b>Order &amp; revenue tiles are locked.</b> They read from the private orders API,
-    which needs your workshop login. Sign in to the <a href="/workshop">workshop</a>
-    and come back — they light up automatically. Real numbers only, always.
+    🔒 <b>Detailed schematics are locked.</b> Visitor, funnel, revenue and activity data
+    only unlock with your workshop login — nobody else can see them.<br>
+    <a href="/workshop-login.html">Log in to the workshop →</a> then come back here.
   </div>
-
-  <section class="tiles" aria-label="Key numbers">
-    <div class="tile hero">
-      <div class="tile-label">Products Live</div>
-      <div class="tile-value" id="t-products">—</div>
-      <div class="tile-sub">in the store right now</div>
+  <div class="panel" style="padding:12px 16px">
+    <div class="panel-head">
+      <h2 style="margin:0">Mission window</h2>
+      <div class="segs" id="window-segs">
+        <button class="seg on" data-window="today" type="button">Today</button>
+        <button class="seg" data-window="last7d" type="button">Last 7 days</button>
+        <button class="seg" data-window="last30d" type="button">Last 30 days</button>
+      </div>
     </div>
-    <div class="tile" id="tile-orders-today">
-      <div class="tile-label">Orders Today</div>
-      <div class="tile-value" id="t-orders-today">—</div>
-      <div class="tile-sub">goal: 5</div>
+  </div>
+  <div class="orbs">
+    <div class="orb cyan"><div class="v" id="k-visitors">—</div><div class="l">Visitors</div><div class="s" id="k-visitors-s">unique sessions</div></div>
+    <div class="orb"><div class="v" id="k-pageviews">—</div><div class="l">Page views</div><div class="s">home + shop</div></div>
+    <div class="orb pink"><div class="v" id="k-productviews">—</div><div class="l">Product views</div><div class="s">opened a product</div></div>
+    <div class="orb gold"><div class="v" id="k-orders">—</div><div class="l">Orders</div><div class="s" id="k-revenue">revenue —</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head">
+      <div><h2>Visitors over time</h2><p class="sub" id="chart-sub">Hourly · last 24 hours · Denver time</p></div>
+      <div class="segs" id="chart-segs">
+        <button class="seg on" data-chart="hourly24h" type="button">24 hours</button>
+        <button class="seg" data-chart="daily30d" type="button">30 days</button>
+      </div>
     </div>
-    <div class="tile" id="tile-orders-week">
-      <div class="tile-label">Orders This Week</div>
-      <div class="tile-value" id="t-orders-week">—</div>
-      <div class="tile-sub">goal: 25</div>
+    <div id="chart"></div>
+    <div class="legend">
+      <span><i style="background:var(--cyan)"></i>Visitors</span>
+      <span><i style="background:var(--purple)"></i>Page views</span>
+      <span><i style="background:var(--pink)"></i>Product views</span>
     </div>
-    <div class="tile" id="tile-orders-month">
-      <div class="tile-label">Orders This Month</div>
-      <div class="tile-value" id="t-orders-month">—</div>
-      <div class="tile-sub">goal: 100</div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h2>The funnel</h2><p class="sub" id="funnel-sub">Today · % = share of visitors</p><div id="funnel"></div></div>
+    <div class="panel"><h2>Goal rings</h2><p class="sub">Paid orders vs the mission targets</p><div class="rings" id="rings"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h2>Top products</h2><p class="sub">Last 30 days · views → carts → checkouts</p><div id="top-products"></div></div>
+    <div class="panel"><h2>Where visitors come from</h2><p class="sub">Last 30 days · referrer host + top pages</p>
+      <div id="referrers"></div><div id="top-pages" style="margin-top:10px"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="panel feed"><h2>Recent activity</h2><p class="sub">Latest real events · no names, no emails, ever</p><div id="activity"></div></div>
+    <div class="panel"><h2>Recent orders</h2><p class="sub">Paid only · payer emails never shown</p><div id="orders"></div></div>
+  </div>
+  <div class="panel">
+    <h2>Store health</h2><p class="sub">Catalog, API and tracking status</p>
+    <div class="health">
+      <div class="hcell"><div class="hv" id="h-catalog">—</div><div class="hl">Products live</div></div>
+      <div class="hcell"><div class="hv" id="h-featured">—</div><div class="hl">Featured</div></div>
+      <div class="hcell"><div class="hv" id="h-api">—</div><div class="hl">Store API</div></div>
+      <div class="hcell"><div class="hv" id="h-tracking">—</div><div class="hl">Visitor tracking</div></div>
     </div>
-    <div class="tile" id="tile-rev-today">
-      <div class="tile-label">Revenue Today</div>
-      <div class="tile-value" id="t-rev-today">—</div>
-      <div class="tile-sub">paid orders</div>
-    </div>
-    <div class="tile" id="tile-rev-month">
-      <div class="tile-label">Revenue This Month</div>
-      <div class="tile-value" id="t-rev-month">—</div>
-      <div class="tile-sub">paid orders</div>
-    </div>
-    <div class="tile" id="tile-rev-all">
-      <div class="tile-label">Revenue All-Time</div>
-      <div class="tile-value" id="t-rev-all">—</div>
-      <div class="tile-sub">since day one</div>
-    </div>
-    <div class="tile" id="tile-founding">
-      <div class="tile-label">Founding 100</div>
-      <div class="tile-value" id="t-founding">—</div>
-      <div class="tile-sub">of the first 100 orders</div>
-    </div>
-  </section>
-
-  <section class="panel" aria-label="Goal progress">
-    <h2>🎯 Goal Progress</h2>
-    <div class="goal-row">
-      <div class="goal-head"><b>👑 Founding 100</b><span class="count"><span id="g-founding-now">—</span> <span>/ 100</span></span></div>
-      <div class="bar"><div class="bar-fill gold" id="g-founding-fill"></div></div>
-    </div>
-    <div class="goal-row">
-      <div class="goal-head"><b>Today</b><span class="count"><span id="g-today-now">—</span> <span>/ 5</span></span></div>
-      <div class="bar"><div class="bar-fill" id="g-today-fill"></div></div>
-    </div>
-    <div class="goal-row">
-      <div class="goal-head"><b>This Week</b><span class="count"><span id="g-week-now">—</span> <span>/ 25</span></span></div>
-      <div class="bar"><div class="bar-fill" id="g-week-fill"></div></div>
-    </div>
-    <div class="goal-row">
-      <div class="goal-head"><b>This Month</b><span class="count"><span id="g-month-now">—</span> <span>/ 100</span></span></div>
-      <div class="bar"><div class="bar-fill" id="g-month-fill"></div></div>
-    </div>
-  </section>
-
-  <section class="panel" aria-label="Recent orders">
-    <h2>🧾 Recent Orders</h2>
-    <div id="recent-orders"><div class="empty">Loading…</div></div>
-  </section>
-
-  <section class="panel" aria-label="Store health">
-    <h2>💜 Store Health</h2>
-    <div class="health-grid">
-      <div class="health-item"><div class="k">Site API</div><div class="v unknown" id="h-api">checking…</div></div>
-      <div class="health-item"><div class="k">Catalog</div><div class="v unknown" id="h-catalog">checking…</div></div>
-      <div class="health-item"><div class="k">Orders Feed</div><div class="v unknown" id="h-orders">checking…</div></div>
-      <div class="health-item"><div class="k">Visitors</div><div class="v unknown" id="h-visitors">Vercel dashboard</div></div>
-    </div>
-  </section>
-
+    <p class="sub" id="h-note" style="margin:12px 0 0"></p>
+  </div>
   <footer>
-    Private — for Aundrae's eyes only. Real numbers only, always.<br>
-    For R.J. &amp; T-Mainney — gone but never forgotten. 🕊️
+    First-party tracking: anonymous session id + page + product only. No IP, no email, no PII.<br>
+    Numbers are exactly what the database says — if it says 0, it's 0, and we build from there. 💜
   </footer>
 </div>
-
 <script>
 (function () {
   "use strict";
-
-  // ---- CONFIG ------------------------------------------------------------
-  var CATALOG_URL = "/api/shop?action=list"; // public catalog, same-origin
-  // Same-origin relative URLs, behind workshop login.
-  var ORDERS_URL = "/api/orders";   // GET, auth: workshop_session cookie
-  var HEALTH_URL = "/api/health";   // GET, public same-origin
-  var GOALS = { today: 5, week: 25, month: 100, founding: 100 };
-  var REFRESH_S = 30;               // orders + health
-  var CATALOG_REFRESH_S = 300;      // catalog payload is ~1.2 MB — go easy
-  var TZ = "America/Denver";
-  // ------------------------------------------------------------------------
-
-  var countdown = REFRESH_S;
-  var catalogTitles = {};           // product_id -> title, for recent orders
-  var lastOrders = null;            // last real orders payload
-
-  function $(id) { return document.getElementById(id); }
-  function money(n) {
-    return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var REFRESH_S = 12, CATALOG_REFRESH_S = 300;
+  var state = { analytics: null, goals: null, locked: false, window: "today", chart: "hourly24h", catalogAt: 0, countdown: REFRESH_S };
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function num(v) { return Number(v || 0).toLocaleString("en-US"); }
+  function money(v) { return "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function denverTime(iso) { try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  } catch (e) { return String(iso || ""); } }
+  function ago(iso) {
+    var s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 60) return "just now"; if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago"; return Math.floor(s / 86400) + "d ago";
   }
-  function pct(now, goal) { return goal > 0 ? Math.min(100, (now / goal) * 100) : 0; }
-
-  // Calendar buckets in Aundrae's timezone (Denver), not the viewer's.
-  function denverParts(date) {
-    var parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short"
-    }).formatToParts(date);
-    var out = {};
-    parts.forEach(function (p) { out[p.type] = p.value; });
-    return out; // {year, month, day, weekday}
+  function setText(id, v) { var el = $(id); if (!el) return;
+    if (el.textContent !== String(v)) { el.textContent = v; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } }
+  function emptyHtml(msg) { return '<div class="empty">' + msg + "</div>"; }
+  function trackingSinceText() {
+    var a = state.analytics;
+    if (a && a.trackingSince) return "Tracking live since " + denverTime(a.trackingSince) + " (Denver).";
+    return "Visitor tracking just switched on with this deploy — counts start from real visits from here.";
   }
-  function dayKey(date) {
-    var p = denverParts(date);
-    return p.year + "-" + p.month + "-" + p.day;
+  (function stars() {
+    var c = $("stars"), ctx = c.getContext("2d"), pts = [];
+    function size() { c.width = innerWidth; c.height = innerHeight; pts = [];
+      for (var i = 0; i < 140; i++) pts.push({ x: Math.random() * c.width, y: Math.random() * c.height, r: Math.random() * 1.4 + .3, p: Math.random() * 6.28 }); }
+    size(); addEventListener("resize", size);
+    (function draw(t) { ctx.clearRect(0, 0, c.width, c.height);
+      pts.forEach(function (s) { ctx.globalAlpha = .35 + .6 * Math.abs(Math.sin(t / 1400 + s.p));
+        ctx.fillStyle = "#e9ddff"; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.29); ctx.fill(); });
+      ctx.globalAlpha = 1; requestAnimationFrame(draw); })(0);
+  })();
+  function lineChart(rows, hourly) {
+    var W = 960, H = 300, padL = 44, padR = 14, padT = 18, padB = 34, max = 1;
+    rows.forEach(function (r) { max = Math.max(max, r.visitors, r.pageviews, r.productViews); });
+    var iw = W - padL - padR, ih = H - padT - padB;
+    function X(i) { return padL + (rows.length <= 1 ? iw / 2 : (i / (rows.length - 1)) * iw); }
+    function Y(v) { return padT + ih - (v / max) * ih; }
+    function path(key) { return rows.map(function (r, i) { return (i ? "L" : "M") + X(i).toFixed(1) + "," + Y(r[key]).toFixed(1); }).join(" "); }
+    function area(key) { return path(key) + " L" + X(rows.length - 1).toFixed(1) + "," + (padT + ih) + " L" + X(0).toFixed(1) + "," + (padT + ih) + " Z"; }
+    var grid = "", labels = "", g, gv, gy;
+    for (g = 0; g <= 4; g++) { gv = Math.round((max / 4) * g); gy = Y(gv);
+      grid += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + gy + '" y2="' + gy + '" stroke="rgba(201,167,255,.16)"/>' +
+              '<text x="' + (padL - 8) + '" y="' + (gy + 4) + '" fill="#b9a5e8" font-size="12" text-anchor="end">' + gv + "</text>"; }
+    var step = Math.max(1, Math.ceil(rows.length / 8));
+    rows.forEach(function (r, i) { if (i % step && i !== rows.length - 1) return;
+      var lab = hourly ? r.bucket.slice(11, 16) : r.bucket.slice(5);
+      labels += '<text x="' + X(i) + '" y="' + (H - 10) + '" fill="#b9a5e8" font-size="12" text-anchor="middle">' + esc(lab) + "</text>"; });
+    function dots(key, color) { return rows.map(function (r, i) {
+      return r[key] > 0 ? '<circle cx="' + X(i) + '" cy="' + Y(r[key]) + '" r="3.5" fill="' + color + '"><title>' +
+        esc(r.bucket) + " · " + key + ": " + r[key] + "</title></circle>" : ""; }).join(""); }
+    return '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Visitors over time">' +
+      '<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#22d3ee" stop-opacity=".38"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs>' +
+      grid + '<path d="' + area("visitors") + '" fill="url(#ag)"/>' +
+      '<path d="' + path("pageviews") + '" fill="none" stroke="#8b5cf6" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<path d="' + path("productViews") + '" fill="none" stroke="#f472b6" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<path d="' + path("visitors") + '" fill="none" stroke="#22d3ee" stroke-width="3.5" stroke-linejoin="round"/>' +
+      dots("visitors", "#22d3ee") + dots("productViews", "#f472b6") + labels + "</svg>";
   }
-  function monthKey(date) {
-    var p = denverParts(date);
-    return p.year + "-" + p.month;
+  function renderChart() {
+    var box = $("chart");
+    if (state.locked || !state.analytics) { box.innerHTML = emptyHtml("🔒 <b>Locked.</b><br>Log in to the workshop to see visitor traffic."); return; }
+    var rows = state.analytics[state.chart] || [];
+    $("chart-sub").textContent = state.chart === "hourly24h" ? "Hourly · last 24 hours · Denver time" : "Daily · last 30 days · Denver time";
+    var any = rows.some(function (r) { return r.visitors || r.pageviews || r.productViews; });
+    box.innerHTML = lineChart(rows, state.chart === "hourly24h") +
+      (any ? "" : emptyHtml("<b>No visitors yet in this window.</b><br>" + esc(trackingSinceText()) +
+        "<br>The line stays flat at honest zero until real people land on the store."));
   }
-  // Monday-start week key: the Denver date of this week's Monday.
-  function weekKey(date) {
-    var p = denverParts(date);
-    var dow = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[p.weekday];
-    var monday = new Date(Date.UTC(+p.year, +p.month - 1, +p.day - dow));
-    return monday.toISOString().slice(0, 10);
-  }
-
-  function isPaid(order) {
-    var s = String(order.status || "").toUpperCase();
-    return s === "COMPLETED" || s === "PAID" || s === "CAPTURED";
-  }
-  function amountOf(order) {
-    var n = parseFloat(order.amount);
-    return isNaN(n) ? 0 : n;
-  }
-
-  function summarize(orders, now) {
-    var tKey = dayKey(now), wKey = weekKey(now), mKey = monthKey(now);
-    var s = { today: 0, week: 0, month: 0, total: 0,
-              revToday: 0, revMonth: 0, revAll: 0 };
-    orders.forEach(function (o) {
-      if (!isPaid(o)) return;
-      var d = new Date(o.created_at);
-      if (isNaN(d)) return;
-      s.total += 1;
-      s.revAll += amountOf(o);
-      if (dayKey(d) === tKey) { s.today += 1; s.revToday += amountOf(o); }
-      if (weekKey(d) === wKey) s.week += 1;
-      if (monthKey(d) === mKey) { s.month += 1; s.revMonth += amountOf(o); }
-    });
-    return s;
-  }
-
-  function setTile(id, value) { $(id).textContent = value; }
-  function setGoal(nowId, fillId, now, goal) {
-    $(nowId).textContent = String(now);
-    $(fillId).style.width = pct(now, goal) + "%";
-  }
-  function setHealth(id, text, cls) {
-    var el = $(id); el.textContent = text; el.className = "v " + cls;
-  }
-
-  function renderOrders(orders) {
-    var s = summarize(orders, new Date());
-    setTile("t-orders-today", String(s.today));
-    setTile("t-orders-week", String(s.week));
-    setTile("t-orders-month", String(s.month));
-    setTile("t-rev-today", money(s.revToday));
-    setTile("t-rev-month", money(s.revMonth));
-    setTile("t-rev-all", money(s.revAll));
-    setTile("t-founding", s.total + " / 100");
-    setGoal("g-founding-now", "g-founding-fill", s.total, GOALS.founding);
-    setGoal("g-today-now", "g-today-fill", s.today, GOALS.today);
-    setGoal("g-week-now", "g-week-fill", s.week, GOALS.week);
-    setGoal("g-month-now", "g-month-fill", s.month, GOALS.month);
-
-    var paid = orders.filter(isPaid).slice(0, 10);
-    var box = $("recent-orders");
-    if (!paid.length) {
-      box.innerHTML = '<div class="empty">No orders yet — the first one lights this screen up. 👑<br>' +
-        "Whoever it is becomes Founding Member #1.</div>";
+  function renderKpisAndFunnel() {
+    var label = { today: "Today", last7d: "Last 7 days", last30d: "Last 30 days" }[state.window];
+    $("funnel-sub").textContent = label + " · % = share of visitors";
+    if (state.locked || !state.analytics) {
+      ["k-visitors", "k-pageviews", "k-productviews", "k-orders"].forEach(function (id) { setText(id, "🔒"); });
+      setText("k-revenue", "locked");
+      $("funnel").innerHTML = emptyHtml("🔒 <b>Locked.</b><br>Workshop login unlocks the funnel.");
       return;
     }
-    box.innerHTML = paid.map(function (o) {
-      var title = catalogTitles[o.product_id] || ("Product " + String(o.product_id || "").slice(0, 8));
-      var when = new Date(o.created_at).toLocaleString("en-US", {
-        timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
-      });
-      var fulfill = o.fulfillment_status ? " · " + o.fulfillment_status : "";
-      return '<div class="order"><div><div class="order-title">' + escapeHtml(title) + "</div>" +
-        '<div class="order-meta">' + when + " MT" + escapeHtml(fulfill) + "</div></div>" +
-        '<div class="order-amt">' + money(amountOf(o)) + "</div></div>";
-    }).join("");
+    var s = state.analytics.summary[state.window] || {};
+    setText("k-visitors", num(s.visitors)); setText("k-pageviews", num(s.pageviews));
+    setText("k-productviews", num(s.productViews)); setText("k-orders", num(s.orders));
+    setText("k-revenue", "revenue " + money(s.revenue));
+    setText("k-visitors-s", label.toLowerCase() + " · unique sessions");
+    var stages = [["Visitors", s.visitors], ["Product views", s.productViews],
+      ["Added to cart", s.addToCart], ["Checkout started", s.checkoutStarts], ["Orders paid", s.orders]];
+    var base = Math.max(1, s.visitors || 0);
+    var maxStage = Math.max(1, Math.max.apply(null, stages.map(function (x) { return x[1] || 0; })));
+    $("funnel").innerHTML = stages.map(function (st, i) {
+      var v = st[1] || 0;
+      var pct = s.visitors ? ((v / base) * 100).toFixed(v && v < base ? 1 : 0) + "% of visitors" : "—";
+      var prev = i ? (stages[i - 1][1] || 0) : null;
+      var stepPct = prev ? " · " + ((v / prev) * 100).toFixed(0) + "% step" : "";
+      return '<div class="fstage"><div class="name">' + esc(st[0]) + '</div>' +
+        '<div class="fbar-wrap"><div class="fbar" style="width:' + ((v / maxStage) * 100).toFixed(1) + '%"></div></div>' +
+        '<div class="num">' + num(v) + "<small>" + esc(pct + stepPct) + "</small></div></div>";
+    }).join("") + (s.visitors ? "" : emptyHtml("<b>No visitors yet " + esc(label.toLowerCase()) + ".</b><br>" + esc(trackingSinceText())));
   }
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
+  function ring(label, value, target, color, sub) {
+    var r = 48, circ = 2 * Math.PI * r, frac = target > 0 ? Math.min(1, value / target) : 0;
+    return '<div class="ring"><svg viewBox="0 0 118 118">' +
+      '<circle class="ring-track" cx="59" cy="59" r="' + r + '"/>' +
+      '<circle class="ring-val" cx="59" cy="59" r="' + r + '" stroke="' + color + '" stroke-dasharray="' + circ.toFixed(1) +
+        '" stroke-dashoffset="' + (circ * (1 - frac)).toFixed(1) + '" transform="rotate(-90 59 59)"/>' +
+      '<text class="ring-num" x="59" y="60" text-anchor="middle">' + num(value) + "</text>" +
+      '<text class="ring-of" x="59" y="78" text-anchor="middle">of ' + num(target) + "</text></svg>" +
+      '<div class="rl">' + esc(label) + '</div><div class="rs">' + esc(sub) + "</div></div>";
   }
-
-  function renderLocked() {
-    ["t-orders-today", "t-orders-week", "t-orders-month",
-     "t-rev-today", "t-rev-month", "t-rev-all", "t-founding"].forEach(function (id) {
-      setTile(id, "🔒");
-    });
-    ["tile-orders-today", "tile-orders-week", "tile-orders-month", "tile-rev-today",
-     "tile-rev-month", "tile-rev-all", "tile-founding"].forEach(function (id) {
-      $(id).classList.add("locked");
-    });
-    ["g-founding-now", "g-today-now", "g-week-now", "g-month-now"].forEach(function (id) {
-      $(id).textContent = "🔒";
-    });
-    $("recent-orders").innerHTML =
-      '<div class="empty">🔒 Sign in to the workshop to see orders here.</div>';
-    $("locked-note").classList.add("on");
+  function renderRings() {
+    var g = state.goals;
+    if (!g) { $("rings").innerHTML = emptyHtml("Goals loading…"); return; }
+    var t = g.goals || { today: 5, week: 25, month: 100, founding: 100 };
+    $("rings").innerHTML =
+      ring("Founding 100", g.totalOrders, t.founding, "#ffd700", g.totalOrders ? "founders in" : "first founder spot open") +
+      ring("Today", g.ordersToday, t.today, "#22d3ee", "goal " + t.today + " / day") +
+      ring("This week", g.ordersWeek, t.week, "#f472b6", "goal " + t.week + " / week") +
+      ring("This month", g.ordersMonth, t.month, "#34d399", "goal " + t.month + " / month");
   }
-
-  function clearLocked() {
-    ["tile-orders-today", "tile-orders-week", "tile-orders-month", "tile-rev-today",
-     "tile-rev-month", "tile-rev-all", "tile-founding"].forEach(function (id) {
-      $(id).classList.remove("locked");
-    });
-    $("locked-note").classList.remove("on");
+  function renderLists() {
+    var a = state.analytics;
+    if (state.locked || !a) {
+      var locked = emptyHtml("🔒 <b>Locked.</b>");
+      $("top-products").innerHTML = locked; $("referrers").innerHTML = locked;
+      $("top-pages").innerHTML = ""; $("activity").innerHTML = locked; $("orders").innerHTML = locked;
+      return;
+    }
+    var top = a.topProducts || [];
+    var maxV = Math.max(1, Math.max.apply(null, top.map(function (p) { return p.views; }).concat([0])));
+    $("top-products").innerHTML = top.length ? top.map(function (p) {
+      return '<div class="row"><div class="t">' + esc(p.title) + '</div><div class="n">' + num(p.views) + ' views</div>' +
+        '<div class="m">' + num(p.carts) + " carts · " + num(p.checkouts) + " checkouts" +
+        (p.price != null ? " · " + money(p.price) : "") + '</div><div class="m"></div>' +
+        '<div class="bar-mini"><i style="width:' + ((p.views / maxV) * 100).toFixed(1) + '%"></i></div></div>';
+    }).join("") : emptyHtml("<b>No product views yet.</b><br>When someone opens a product, it shows up here live.");
+    var refs = a.referrers || [];
+    $("referrers").innerHTML = refs.length ? refs.map(function (r) {
+      return '<div class="row"><div class="t">🌐 ' + esc(r.host) + '</div><div class="n">' + num(r.visitors) + " visitors</div>" +
+        '<div class="m">' + num(r.pageviews) + ' page views</div><div class="m"></div></div>';
+    }).join("") : emptyHtml("<b>No visitors yet.</b><br>Referrers (Instagram, TikTok, Google…) appear here.");
+    var pages = a.topPages || [];
+    $("top-pages").innerHTML = pages.length ? pages.map(function (p) {
+      return '<div class="row"><div class="t">📄 ' + esc(p.path) + '</div><div class="n">' + num(p.pageviews) + " views</div>" +
+        '<div class="m">' + num(p.visitors) + ' visitors</div><div class="m"></div></div>';
+    }).join("") : "";
+    var act = a.recentActivity || [];
+    var names = { page_view: "Page view", product_view: "Product view", add_to_cart: "Add to cart", checkout_start: "Checkout" };
+    $("activity").innerHTML = act.length ? act.map(function (e) {
+      var what = e.productTitle ? esc(e.productTitle) : esc(e.path || "/");
+      var extra = [e.price != null ? money(e.price) : "", e.referrerHost ? "via " + esc(e.referrerHost) : ""].filter(Boolean).join(" · ");
+      return '<div class="row"><span class="badge ' + esc(e.eventType) + '">' + esc(names[e.eventType] || e.eventType) + "</span>" +
+        '<div class="t">' + what + (extra ? ' <span class="m">· ' + extra + "</span>" : "") + "</div>" +
+        '<div class="m" title="' + esc(denverTime(e.createdAt)) + ' Denver">' + esc(ago(e.createdAt)) + "</div></div>";
+    }).join("") : emptyHtml("<b>No activity yet.</b><br>" + esc(trackingSinceText()) +
+      "<br>Every real visit, product view, cart and checkout lands here within seconds.");
+    var orders = a.recentOrders || [];
+    $("orders").innerHTML = orders.length ? orders.map(function (o) {
+      return '<div class="row"><div class="t">🧾 Order #' + esc(o.id) + '</div><div class="n">' + money(o.amount) + "</div>" +
+        '<div class="m">' + esc(denverTime(o.createdAt)) + ' Denver · ' + esc(o.status || "") + '</div><div class="m">' + esc(ago(o.createdAt)) + "</div></div>";
+    }).join("") : emptyHtml("<b>No paid orders yet — honest zero.</b><br>Founding 100 spot #1 is still open. 👑");
   }
-
+  function renderAll() { renderKpisAndFunnel(); renderChart(); renderRings(); renderLists(); }
+  function fetchJson(url, opts, timeoutMs) {
+    opts = opts || {};
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 12000) : null;
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(url, opts).then(function (r) {
+      if (timer) clearTimeout(timer);
+      return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; });
+    }, function (err) { if (timer) clearTimeout(timer); throw err; });
+  }
   function loadCatalog() {
-    return fetch(CATALOG_URL, { headers: { "Accept": "application/json" } })
-      .then(function (r) { if (!r.ok) throw new Error("catalog " + r.status); return r.json(); })
-      .then(function (d) {
-        var products = (d && Array.isArray(d.products)) ? d.products : [];
-        var total = (d && typeof d.total === "number") ? d.total : products.length;
-        setTile("t-products", String(total));
-        products.forEach(function (p) { catalogTitles[p.id] = p.title; });
-        setHealth("h-catalog", "● live (" + total + ")", "ok");
-      })
-      .catch(function () { setHealth("h-catalog", "● unreachable", "bad"); });
+    if (state.catalogAt && Date.now() - state.catalogAt < CATALOG_REFRESH_S * 1000) return;
+    state.catalogAt = Date.now();
+    fetchJson("/api/shop?action=list", {}, 20000).then(function (r) {
+      if (r.status === 200 && r.body && r.body.success) {
+        setText("h-catalog", num(r.body.total)); setText("h-featured", num(r.body.featuredCount));
+      } else setText("h-catalog", "—");
+    }).catch(function () { setText("h-catalog", "—"); });
   }
-
-  function loadOrders() {
-    return fetch(ORDERS_URL, { credentials: "include", headers: { "Accept": "application/json" } })
-      .then(function (r) {
-        if (r.status === 401) { var e = new Error("locked"); e.locked = true; throw e; }
-        if (!r.ok) throw new Error("orders " + r.status);
-        return r.json();
-      })
-      .then(function (d) {
-        lastOrders = (d && Array.isArray(d.orders)) ? d.orders : [];
-        setHealth("h-orders", "● live", "ok");
-        clearLocked(); renderOrders(lastOrders);
-      })
-      .catch(function (e) {
-        lastOrders = null;
-        setHealth("h-orders", e && e.locked ? "🔒 login needed" : "● unreachable",
-                  e && e.locked ? "unknown" : "bad");
-        renderLocked();
-      });
-  }
-
-  function loadHealth() {
-    return fetch(HEALTH_URL, { headers: { "Accept": "application/json" } })
-      .then(function (r) { if (!r.ok) throw new Error("health " + r.status); return r.json(); })
-      .then(function (d) { setHealth("h-api", d && d.ok ? "● online" : "● degraded", d && d.ok ? "ok" : "bad"); })
-      .catch(function () {
-        // Cross-origin in the standalone prototype (no CORS on /api/health);
-        // same-origin after integration this reads live.
-        setHealth("h-api", "● see catalog", "unknown");
-      });
-  }
-
-  function stampUpdated() {
-    $("updated").textContent = new Date().toLocaleTimeString("en-US", {
-      timeZone: TZ, hour: "numeric", minute: "2-digit", second: "2-digit"
+  function refresh() {
+    state.countdown = REFRESH_S;
+    var jobs = [
+      fetchJson("/api/shop?action=analytics", { credentials: "include", cache: "no-store" }).then(function (r) {
+        if (r.status === 401) { state.locked = true; state.analytics = null; }
+        else if (r.status === 200 && r.body.success) { state.locked = false; state.analytics = r.body; }
+        $("locked-note").className = "locked-note" + (state.locked ? " on" : "");
+        $("live-dot").className = "live-dot" + (state.locked ? " off" : "");
+        setText("live-label", state.locked ? "LOCKED" : "LIVE");
+        setText("h-tracking", state.locked ? "🔒" : "ON");
+        $("h-tracking").className = "hv " + (state.locked ? "" : "ok");
+        if (!state.locked && state.analytics) {
+          var db = state.analytics.catalog && state.analytics.catalog.dbActiveProducts;
+          $("h-note").textContent = trackingSinceText() +
+            (db != null ? " Database catalog rows active: " + num(db) + " (public count above is the live shop catalog)." : "");
+        }
+      }).catch(function () { setText("h-tracking", "—"); }),
+      fetchJson("/api/shop?action=goals").then(function (r) {
+        if (r.status === 200 && r.body.success) state.goals = r.body;
+      }).catch(function () {}),
+      fetchJson("/api/health", { cache: "no-store" }).then(function (r) {
+        var ok = r.status === 200 && r.body && r.body.ok;
+        setText("h-api", ok ? "ONLINE" : "DOWN"); $("h-api").className = "hv " + (ok ? "ok" : "bad");
+      }).catch(function () { setText("h-api", "DOWN"); $("h-api").className = "hv bad"; })
+    ];
+    loadCatalog();
+    return Promise.all(jobs).then(function () {
+      renderAll();
+      setText("updated", "updated " + new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Denver", hour: "numeric", minute: "2-digit", second: "2-digit"
+      }).format(new Date()) + " Denver");
     });
   }
-
-  function refreshAll() {
-    countdown = REFRESH_S;
-    return Promise.all([loadOrders(), loadHealth()]).then(stampUpdated);
+  function segWire(id, attr, apply) {
+    $(id).addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-" + attr + "]"); if (!b) return;
+      Array.prototype.forEach.call($(id).children, function (x) { x.classList.toggle("on", x === b); });
+      apply(b.getAttribute("data-" + attr));
+    });
   }
-
-  $("refresh-btn").addEventListener("click", function () {
-    refreshAll(); loadCatalog();
-  });
-
-  // ---- clocks & timers ----------------------------------------------------
+  segWire("window-segs", "window", function (v) { state.window = v; renderKpisAndFunnel(); });
+  segWire("chart-segs", "chart", function (v) { state.chart = v; renderChart(); });
+  $("refresh-btn").addEventListener("click", refresh);
   setInterval(function () {
-    $("clock").textContent = new Date().toLocaleTimeString("en-US", {
-      timeZone: TZ, hour: "numeric", minute: "2-digit", second: "2-digit"
-    });
-    if (document.hidden) return;
-    countdown -= 1;
-    if (countdown <= 0) refreshAll();
-    $("countdown").textContent = String(Math.max(0, countdown));
+    setText("clock", new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Denver", weekday: "short", month: "short", day: "numeric",
+      hour: "numeric", minute: "2-digit", second: "2-digit"
+    }).format(new Date()) + " Denver");
+    if (!document.hidden) { state.countdown -= 1; if (state.countdown <= 0) refresh(); }
+    setText("countdown", "next refresh " + Math.max(0, state.countdown) + "s");
   }, 1000);
-  setInterval(function () { if (!document.hidden) loadCatalog(); },
-              CATALOG_REFRESH_S * 1000);
-
-  loadCatalog();
-  refreshAll();
+  renderAll();
+  refresh();
 })();
 </script>
 </body>

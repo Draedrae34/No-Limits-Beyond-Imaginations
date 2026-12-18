@@ -5,6 +5,8 @@ import path from 'path';
 import { sendDiscordAlert } from '../utils/discord-alerts.js';
 import { verifyAdmin } from '../src/utils/auth.js';
 import { ensureProductsSchema, mapProductRow, pickIncomingImageUrl } from '../src/utils/products.js';
+import { ensureAnalyticsSchema } from '../src/utils/analytics.js';
+import { createHash } from 'crypto';
 import { loadLogos } from '../utils/logo-loader.js';
 
 const CACHE_FLAG_PATH = path.join(process.cwd(), '.cache-mode-enabled');
@@ -380,6 +382,29 @@ export async function refreshCatalogCache() {
   return products;
 }
 
+
+// ---- First-party visitor analytics (track + analytics actions) ----
+// Anonymous only: session ids are stored as SHA-256 hashes; no IP, email,
+// name, or any PII is accepted or stored. The 'muse-verify' session used to
+// smoke-test deploys is excluded from every aggregation so counts stay honest.
+const TRACK_EVENT_TYPES = new Set(['page_view', 'product_view', 'add_to_cart', 'checkout_start']);
+const EXCLUDED_SESSION_HASH = createHash('sha256').update('muse-verify').digest('hex');
+const trackRate = new Map(); // session_hash -> {count, start}; best-effort, per-instance
+
+function trackRateOk(key, max = 120) {
+  const now = Date.now();
+  let rec = trackRate.get(key);
+  if (!rec || now - rec.start >= 60000) { rec = { count: 0, start: now }; trackRate.set(key, rec); }
+  rec.count += 1;
+  if (trackRate.size > 5000) trackRate.clear();
+  return rec.count <= max;
+}
+function cleanTrackStr(v, max) {
+  if (v == null) return null;
+  const t = String(v).replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
+  return t || null;
+}
+
 const actions = {
   // Public actions
   list: async (req, res, cacheMode) => {
@@ -451,6 +476,242 @@ const actions = {
     } catch (err) {
       console.error('Goals counts unavailable:', err.message);
       return res.status(503).json({ success: false, error: 'Goals unavailable' });
+    }
+  },
+
+  // Public anonymous event ingestion. POST only, allowlisted event types,
+  // capped fields, no PII. Returns fast; the tracker ignores failures.
+  track: async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method !== 'POST') return res.status(405).json({ success: false, error: 'POST only' });
+    let body = req.body;
+    try {
+      if (typeof body === 'string') {
+        if (body.length > 4096) return res.status(413).json({ success: false, error: 'Payload too large' });
+        body = JSON.parse(body);
+      }
+    } catch { return res.status(400).json({ success: false, error: 'Invalid JSON' }); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ success: false, error: 'Invalid payload' });
+    }
+    if (JSON.stringify(body).length > 4096) return res.status(413).json({ success: false, error: 'Payload too large' });
+    const eventType = cleanTrackStr(body.event || body.event_type, 32);
+    if (!TRACK_EVENT_TYPES.has(eventType)) return res.status(400).json({ success: false, error: 'Unknown event' });
+    const sessionId = cleanTrackStr(body.session_id, 128);
+    if (!sessionId || sessionId.length < 8 || !/^[A-Za-z0-9_-]+$/.test(sessionId)) {
+      return res.status(400).json({ success: false, error: 'Invalid session' });
+    }
+    const sessionHash = createHash('sha256').update(sessionId).digest('hex');
+    if (!trackRateOk(sessionHash) || !trackRateOk('__global__', 2000)) {
+      return res.status(429).json({ success: false, error: 'Rate limited' });
+    }
+    let pagePath = cleanTrackStr(body.path, 200);
+    if (pagePath) pagePath = pagePath.split(/[?#]/)[0];
+    if (!pagePath || !pagePath.startsWith('/')) pagePath = '/';
+    if (/^\/(schematics|workshop)/.test(pagePath)) return res.status(200).json({ success: true, ignored: true });
+    let referrerHost = cleanTrackStr(body.referrer_host, 100);
+    if (!referrerHost && body.referrer) {
+      try { referrerHost = new URL(String(body.referrer)).hostname.slice(0, 100); } catch { referrerHost = null; }
+    }
+    if (referrerHost && !/^[A-Za-z0-9.-]+$/.test(referrerHost)) referrerHost = null;
+    let price = Number(body.price);
+    if (!Number.isFinite(price) || price < 0 || price > 100000) price = null;
+    try {
+      await ensureAnalyticsSchema(pool);
+      await pool.query(
+        `INSERT INTO analytics_events (event_type, session_hash, path, product_id, product_title, price, referrer_host)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [eventType, sessionHash, pagePath, cleanTrackStr(body.product_id, 128),
+         cleanTrackStr(body.product_title, 200), price, referrerHost]
+      );
+      return res.status(200).json({ success: true });
+    } catch (err) {
+      console.error('Track insert failed:', err.message);
+      return res.status(503).json({ success: false, error: 'Tracking unavailable' });
+    }
+  },
+  // Private schematics aggregation. Workshop-session/Bearer auth required;
+  // never cached; payer emails are never selected or returned.
+  analytics: async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!(await verifyAdmin(req))) return res.status(401).json({ success: false, error: 'Authentication required' });
+    try {
+      await ensureAnalyticsSchema(pool);
+      try { await ensureProductsSchema(pool); } catch { /* orders may predate schema helper */ }
+      const DENVER_DATE = `(created_at AT TIME ZONE 'America/Denver')::date`;
+      const TODAY = `(now() AT TIME ZONE 'America/Denver')::date`;
+      const windows = [
+        ['today', `${DENVER_DATE} = ${TODAY}`],
+        ['last7d', `${DENVER_DATE} >= ${TODAY} - interval '6 days'`],
+        ['last30d', `${DENVER_DATE} >= ${TODAY} - interval '29 days'`],
+      ];
+      const eventCols = windows.map(([k, cond]) => `
+        count(DISTINCT session_hash) FILTER (WHERE event_type = 'page_view' AND ${cond}) AS visitors_${k},
+        count(*) FILTER (WHERE event_type = 'page_view' AND ${cond}) AS pageviews_${k},
+        count(*) FILTER (WHERE event_type = 'product_view' AND ${cond}) AS product_views_${k},
+        count(*) FILTER (WHERE event_type = 'add_to_cart' AND ${cond}) AS add_to_cart_${k},
+        count(*) FILTER (WHERE event_type = 'checkout_start' AND ${cond}) AS checkout_starts_${k}`).join(',');
+      const summaryQ = pool.query(
+        `SELECT ${eventCols}, min(created_at) AS tracking_since
+         FROM analytics_events WHERE session_hash <> $1`, [EXCLUDED_SESSION_HASH]);
+      const hourlyQ = pool.query(`
+        SELECT to_char(b.bucket, 'YYYY-MM-DD"T"HH24:00') AS bucket,
+          count(DISTINCT e.session_hash) FILTER (WHERE e.event_type = 'page_view') AS visitors,
+          count(*) FILTER (WHERE e.event_type = 'page_view') AS pageviews,
+          count(*) FILTER (WHERE e.event_type = 'product_view') AS product_views,
+          count(*) FILTER (WHERE e.event_type = 'add_to_cart') AS add_to_cart,
+          count(*) FILTER (WHERE e.event_type = 'checkout_start') AS checkout_starts
+        FROM generate_series(
+          date_trunc('hour', now() AT TIME ZONE 'America/Denver') - interval '23 hours',
+          date_trunc('hour', now() AT TIME ZONE 'America/Denver'),
+          interval '1 hour') AS b(bucket)
+        LEFT JOIN analytics_events e
+          ON date_trunc('hour', e.created_at AT TIME ZONE 'America/Denver') = b.bucket
+         AND e.session_hash <> $1
+        GROUP BY b.bucket ORDER BY b.bucket`, [EXCLUDED_SESSION_HASH]);
+      const dailyQ = pool.query(`
+        SELECT to_char(b.bucket, 'YYYY-MM-DD') AS bucket,
+          count(DISTINCT e.session_hash) FILTER (WHERE e.event_type = 'page_view') AS visitors,
+          count(*) FILTER (WHERE e.event_type = 'page_view') AS pageviews,
+          count(*) FILTER (WHERE e.event_type = 'product_view') AS product_views,
+          count(*) FILTER (WHERE e.event_type = 'add_to_cart') AS add_to_cart,
+          count(*) FILTER (WHERE e.event_type = 'checkout_start') AS checkout_starts
+        FROM generate_series(
+          (now() AT TIME ZONE 'America/Denver')::date - interval '29 days',
+          (now() AT TIME ZONE 'America/Denver')::date,
+          interval '1 day') AS b(bucket)
+        LEFT JOIN analytics_events e
+          ON (e.created_at AT TIME ZONE 'America/Denver')::date = b.bucket::date
+         AND e.session_hash <> $1
+        GROUP BY b.bucket ORDER BY b.bucket`, [EXCLUDED_SESSION_HASH]);
+      const topQ = pool.query(`
+        SELECT product_id, max(product_title) AS product_title,
+          count(*) FILTER (WHERE event_type = 'product_view') AS views,
+          count(*) FILTER (WHERE event_type = 'add_to_cart') AS carts,
+          count(*) FILTER (WHERE event_type = 'checkout_start') AS checkouts,
+          max(price) AS price
+        FROM analytics_events
+        WHERE session_hash <> $1 AND product_id IS NOT NULL
+          AND ${DENVER_DATE} >= ${TODAY} - interval '29 days'
+        GROUP BY product_id
+        ORDER BY views DESC, carts DESC, checkouts DESC LIMIT 10`, [EXCLUDED_SESSION_HASH]);
+      const recentQ = pool.query(`
+        SELECT event_type, path, product_id, product_title, price, referrer_host, created_at
+        FROM analytics_events WHERE session_hash <> $1
+        ORDER BY created_at DESC LIMIT 30`, [EXCLUDED_SESSION_HASH]);
+      const referrersQ = pool.query(`
+        SELECT coalesce(referrer_host, 'direct / unknown') AS host,
+          count(DISTINCT session_hash) AS visitors, count(*) AS pageviews
+        FROM analytics_events
+        WHERE session_hash <> $1 AND event_type = 'page_view'
+          AND ${DENVER_DATE} >= ${TODAY} - interval '29 days'
+        GROUP BY 1 ORDER BY visitors DESC, pageviews DESC LIMIT 8`, [EXCLUDED_SESSION_HASH]);
+      const pagesQ = pool.query(`
+        SELECT coalesce(path, '/') AS path, count(*) AS pageviews,
+          count(DISTINCT session_hash) AS visitors
+        FROM analytics_events
+        WHERE session_hash <> $1 AND event_type = 'page_view'
+          AND ${DENVER_DATE} >= ${TODAY} - interval '29 days'
+        GROUP BY 1 ORDER BY pageviews DESC LIMIT 8`, [EXCLUDED_SESSION_HASH]);
+      const [summaryR, hourlyR, dailyR, topR, recentR, referrersR, pagesR] =
+        await Promise.all([summaryQ, hourlyQ, dailyQ, topQ, recentQ, referrersQ, pagesQ]);
+
+      // Orders/revenue: paid statuses only, same rule as action=goals.
+      let orders = { today: 0, last7d: 0, last30d: 0, total: 0 };
+      let revenue = { today: 0, last7d: 0, last30d: 0, total: 0 };
+      let recentOrders = [];
+      try {
+        const orderCols = windows.map(([k, cond]) => `
+          count(*) FILTER (WHERE ${cond}) AS orders_${k},
+          coalesce(sum(amount) FILTER (WHERE ${cond}), 0) AS revenue_${k}`).join(',');
+        const { rows } = await pool.query(`
+          SELECT ${orderCols}, count(*) AS orders_total, coalesce(sum(amount), 0) AS revenue_total
+          FROM orders
+          WHERE upper(coalesce(status, '')) IN ('COMPLETED', 'PAID', 'CAPTURED')`);
+        const r = rows[0] || {};
+        for (const [k] of windows) { orders[k] = Number(r[`orders_${k}`] || 0); revenue[k] = Number(r[`revenue_${k}`] || 0); }
+        orders.total = Number(r.orders_total || 0);
+        revenue.total = Number(r.revenue_total || 0);
+        const recent = await pool.query(`
+          SELECT id, product_id, amount, status, created_at FROM orders
+          WHERE upper(coalesce(status, '')) IN ('COMPLETED', 'PAID', 'CAPTURED')
+          ORDER BY created_at DESC LIMIT 10`);
+        recentOrders = recent.rows.map(o => ({
+          id: o.id, productId: o.product_id, amount: Number(o.amount || 0),
+          status: o.status, createdAt: o.created_at,
+        }));
+      } catch (err) {
+        console.warn('Analytics orders unavailable:', err.message);
+      }
+      let catalogDbCount = null;
+      try {
+        const { rows } = await pool.query(`SELECT count(*) AS n FROM products WHERE active = true`);
+        catalogDbCount = Number(rows[0]?.n || 0);
+      } catch { catalogDbCount = null; }
+
+      const s = summaryR.rows[0] || {};
+      const summary = {};
+      for (const [k] of windows) {
+        summary[k] = {
+          visitors: Number(s[`visitors_${k}`] || 0),
+          pageviews: Number(s[`pageviews_${k}`] || 0),
+          productViews: Number(s[`product_views_${k}`] || 0),
+          addToCart: Number(s[`add_to_cart_${k}`] || 0),
+          checkoutStarts: Number(s[`checkout_starts_${k}`] || 0),
+          orders: orders[k],
+          revenue: revenue[k],
+        };
+      }
+      const series = rows => rows.map(r => ({
+        bucket: r.bucket,
+        visitors: Number(r.visitors || 0),
+        pageviews: Number(r.pageviews || 0),
+        productViews: Number(r.product_views || 0),
+        addToCart: Number(r.add_to_cart || 0),
+        checkoutStarts: Number(r.checkout_starts || 0),
+      }));
+      const f = summary.last30d;
+      return res.status(200).json({
+        success: true,
+        generatedAt: new Date().toISOString(),
+        timezone: 'America/Denver',
+        trackingSince: s.tracking_since || null,
+        summary,
+        hourly24h: series(hourlyR.rows),
+        daily30d: series(dailyR.rows),
+        funnel30d: [
+          { stage: 'visitors', count: f.visitors },
+          { stage: 'product_views', count: f.productViews },
+          { stage: 'add_to_cart', count: f.addToCart },
+          { stage: 'checkout_starts', count: f.checkoutStarts },
+          { stage: 'orders', count: f.orders },
+        ],
+        topProducts: topR.rows.map(r => ({
+          productId: r.product_id, title: r.product_title || r.product_id,
+          views: Number(r.views || 0), carts: Number(r.carts || 0),
+          checkouts: Number(r.checkouts || 0),
+          price: r.price == null ? null : Number(r.price),
+        })),
+        referrers: referrersR.rows.map(r => ({
+          host: r.host, visitors: Number(r.visitors || 0), pageviews: Number(r.pageviews || 0),
+        })),
+        topPages: pagesR.rows.map(r => ({
+          path: r.path, pageviews: Number(r.pageviews || 0), visitors: Number(r.visitors || 0),
+        })),
+        recentActivity: recentR.rows.map(r => ({
+          eventType: r.event_type, path: r.path, productId: r.product_id,
+          productTitle: r.product_title,
+          price: r.price == null ? null : Number(r.price),
+          referrerHost: r.referrer_host, createdAt: r.created_at,
+        })),
+        recentOrders,
+        revenue,
+        ordersTotal: orders.total,
+        catalog: { dbActiveProducts: catalogDbCount },
+      });
+    } catch (err) {
+      console.error('Analytics unavailable:', err.message);
+      return res.status(503).json({ success: false, error: 'Analytics unavailable' });
     }
   },
   get: async (req, res, cacheMode) => {
