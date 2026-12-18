@@ -33,6 +33,13 @@
     .shop-footer-links a { color: rgba(255, 255, 255, 0.75); text-decoration: none; font-size: 1rem; letter-spacing: 0.5px; }
     .shop-footer-links a:hover { color: #FFD700; }
     .shop-footer-note { color: rgba(255, 255, 255, 0.5); font-size: 0.9rem; margin: 0; }
+    /* Mobile commerce fixes: 2-col grid, 44px targets, no iOS zoom, shorter hero */
+    @media (max-width: 640px) {
+      .shop-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 0.75rem !important; padding: 0 0.75rem !important; }
+      .shop-hero { min-height: auto !important; padding: 2rem 1rem !important; }
+      .filter-pill, .paypal-buy-now-btn, .quick-view { min-height: 44px; }
+      .shop-search-input { font-size: 16px !important; min-height: 44px; }
+    }
   </style>
 </head>
 <body class="nlbl-body">
@@ -208,6 +215,7 @@
           <span>Subtotal</span>
           <span id="cart-subtotal">$0.00</span>
         </div>
+        <p style="color:#cbb8ff;font-size:.85rem;">Each item checks out as its own PayPal payment, in order — made to order, ships ~5–14 business days (US).</p>
         <button id="cart-checkout-btn" class="btn-primary" type="button">Checkout with PayPal</button>
       </div>
     </aside>
