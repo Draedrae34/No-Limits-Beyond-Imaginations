@@ -118,7 +118,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { action, orderID, productID, variantID, amount } = req.body;
+  const { action, orderID, productID, variantID, amount, discountCode } = req.body;
 
   try {
     if (action === 'paypal-client-id') {
@@ -157,17 +157,61 @@ export default async function handler(req, res) {
       // 1. Verify order details via PayPal REST API
       const paypalOrder = await verifyPayPalOrder(orderID);
       const capturedAmount = paypalOrder.purchase_units?.[0]?.amount?.value;
+      const capturedCents = Math.round(Number(capturedAmount) * 100);
 
-      // Ensure status is COMPLETED and amounts match (to prevent tampering)
-      if (paypalOrder.status !== 'COMPLETED' || Number(capturedAmount) !== Number(amount)) {
+      // Discount codes: server-side allowlist only. FOUNDING10 = 10% off,
+      // the Founding 100 first-order code. The expected amount is computed
+      // from Printify's authoritative variant price, never the client's.
+      const DISCOUNT_CODES = { FOUNDING10: 0.10 };
+      const code = String(discountCode || '').trim().toUpperCase();
+      const discountRate = DISCOUNT_CODES[code] || 0;
+      if (code && !discountRate) {
+        return res.status(400).json({ success: false, error: 'That discount code is not valid.' });
+      }
+      let expectedCents = null;
+      try {
+        const pRes = await fetch(`https://api.printify.com/v1/shops/${process.env.PRINTIFY_SHOP_ID}/products/${productID}.json`, {
+          headers: { 'Authorization': `Bearer ${process.env.PRINTIFY_API_KEY}` },
+        });
+        if (pRes.ok) {
+          const prod = await pRes.json();
+          const variant = (prod.variants || []).find(v => String(v.id) === String(variantID))
+            || (prod.variants || []).find(v => v.is_enabled);
+          if (variant && Number.isFinite(Number(variant.price))) {
+            expectedCents = Math.round(Number(variant.price) * (1 - discountRate));
+          }
+        }
+      } catch (e) { console.warn('Printify price lookup failed:', e.message); }
+
+      if (paypalOrder.status !== 'COMPLETED') {
         return res.status(400).json({ success: false, error: 'Payment verification failed or amount mismatch' });
       }
-      
-      // 2. Log order to Neon Database
-      await getSql()`
-        INSERT INTO orders (paypal_order_id, product_id, variant_id, amount, status, payer_email)
-        VALUES (${orderID}, ${productID}, ${variantID}, ${amount}, ${paypalOrder.status}, ${paypalOrder.payer?.email_address || ''})
-      `;
+      if (expectedCents !== null) {
+        // Authoritative check (also closes the old client-amount tamper hole
+        // whenever Printify can price the variant).
+        if (capturedCents !== expectedCents) {
+          return res.status(400).json({ success: false, error: 'Payment verification failed or amount mismatch' });
+        }
+      } else if (discountRate) {
+        // A discount we cannot price-verify is never honored blind.
+        return res.status(400).json({ success: false, error: 'Could not verify the discount for this item. Please contact us and we will make it right.' });
+      } else if (capturedCents !== Math.round(Number(amount) * 100)) {
+        return res.status(400).json({ success: false, error: 'Payment verification failed or amount mismatch' });
+      }
+
+      // 2. Log order to Neon Database (discount_code column added lazily)
+      try {
+        await getSql()`ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_code TEXT`;
+        await getSql()`
+          INSERT INTO orders (paypal_order_id, product_id, variant_id, amount, status, payer_email, discount_code)
+          VALUES (${orderID}, ${productID}, ${variantID}, ${capturedAmount}, ${paypalOrder.status}, ${paypalOrder.payer?.email_address || ''}, ${code || null})
+        `;
+      } catch (e) {
+        await getSql()`
+          INSERT INTO orders (paypal_order_id, product_id, variant_id, amount, status, payer_email)
+          VALUES (${orderID}, ${productID}, ${variantID}, ${capturedAmount}, ${paypalOrder.status}, ${paypalOrder.payer?.email_address || ''})
+        `;
+      }
 
       // 3. Automate fulfillment with Printify
       await createPrintifyOrder(productID, variantID, paypalOrder);

@@ -149,9 +149,13 @@ async function fetchAllShopProducts() {
   // stale (it under-counts the shop), so never trust it to stop paging.
   // A page that errors is retried once — a transient failure on an early
   // page must not silently drop every page after it.
-  const pages = [];
-  for (let page = 2; page <= 30; page++) pages.push(page); // 685 products = 14 pages (2026-12-14 wave); cap raised from 12
-  const results = await Promise.all(
+  // Fetch in batches of 7 and stop after a short page: firing pages
+  // 2-30 all at once (16 guaranteed-empty) invited Printify throttling.
+  const results = [];
+  for (let start = 2; start <= 30; start += 7) {
+    const pages = [];
+    for (let page = start; page < Math.min(start + 7, 31); page++) pages.push(page);
+    const batch = await Promise.all(
     pages.map(async (page) => {
       try {
         const data = await printifyFetch(`shops/${process.env.PRINTIFY_SHOP_ID}/products.json?limit=${limit}&page=${page}`);
@@ -167,7 +171,10 @@ async function fetchAllShopProducts() {
         }
       }
     })
-  );
+    );
+    results.push(...batch);
+    if (batch.some(r => r.error || r.items.length < limit)) break;
+  }
   results.sort((a, b) => a.page - b.page);
   let pageCount = 1;
   for (const { page, items, error } of results) {
@@ -331,7 +338,20 @@ async function requireAdmin(req, res) {
   return true;
 }
 
+let mergedCatalogCache = { at: 0, promise: null };
 async function getMergedCatalog(cacheMode) {
+  // Warm-instance cache (5 min) + in-flight dedupe: repeat catalog hits
+  // skip the 14-page Printify fetch entirely. CDN headers do the rest.
+  const now = Date.now();
+  if (mergedCatalogCache.promise && now - mergedCatalogCache.at < 5 * 60 * 1000) {
+    return mergedCatalogCache.promise;
+  }
+  const promise = getMergedCatalogFresh(cacheMode);
+  mergedCatalogCache = { at: now, promise };
+  promise.catch(() => { if (mergedCatalogCache.promise === promise) mergedCatalogCache = { at: 0, promise: null }; });
+  return promise;
+}
+async function getMergedCatalogFresh(cacheMode) {
   let printifyProducts;
   try {
     if (cacheMode) {
@@ -377,6 +397,7 @@ async function getMergedCatalog(cacheMode) {
 // (and any cached reads) pick up newly created products immediately.
 // Exported: the mass-products tool calls this after a bulk create run.
 export async function refreshCatalogCache() {
+  mergedCatalogCache = { at: 0, promise: null };
   const products = await fetchPrintifyCatalog();
   await saveCatalogCache(products);
   return products;
@@ -434,9 +455,11 @@ const actions = {
         console.warn('Product overrides unavailable, serving page without DB overrides:', err.message);
       }
       const hasMore = products.length >= limit;
+      res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=86400');
       return res.status(200).json({ success: true, products, page, hasMore, cacheMode });
     }
     const products = await getMergedCatalog(cacheMode);
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=86400');
     return res.status(200).json({ success: true, products, total: products.length, featuredCount: products.filter(p => p.featured).length, cacheMode });
   },
   // Public mission-goals counts: aggregate paid-order counts only.
