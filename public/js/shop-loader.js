@@ -190,39 +190,15 @@ class NLBLShopLoader {
     } catch (apiError) {
       console.warn("Shop API load failed:", apiError);
     }
-    // Website-first entries: merge the static website catalog (public/
-    // shop-products.json) after the Printify pages, deduped by title, so
-    // products added to the website first show up before their Printify
-    // sync. Once a product is synced to Printify, the live API version
-    // wins on title and the static duplicate is dropped.
-    await this.mergeStaticCatalog();
+    // NOTE (Dec 18 QA): the static shop-products.json merge was removed.
+    // Its 15 legacy placeholder entries (ids 1-15) are not real Printify
+    // products; merging them inflated the shop count to 699 vs the true
+    // 684 and added duplicate category chips (Hoodies/Hats/T-Shirts...).
+    // The Printify catalog API is the single source of truth.
     this.finishLoadingProgress();
     return this.products.length > 0;
   }
 
-  async mergeStaticCatalog() {
-    try {
-      const response = await fetch("/shop-products.json");
-      if (!response.ok) return;
-      const feed = await response.json();
-      const items = (Array.isArray(feed) ? feed : (feed.products || []))
-        .map((product) => this.normalizeProduct(product))
-        .filter((product) => product.active);
-      const seen = new Set(this.products.map((p) => String(p.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()));
-      const fresh = items.filter((product) => {
-        const key = String(product.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      if (!fresh.length) return;
-      this.products.push(...fresh);
-      this.appendProducts(fresh);
-      this.renderCategoryOptions();
-    } catch (e) {
-      console.warn("Static catalog merge failed:", e);
-    }
-  }
 
   // Appends one page of newly loaded products to the grid, respecting the
   // active category filter and search query so a filtered view stays
@@ -303,7 +279,11 @@ class NLBLShopLoader {
       description: product.description || "No description available.",
       price: Number(product.price || firstVariant?.price || 0),
       image_url: product.image_url || product.image || product.images?.[0]?.src || product.images?.[0] || "/placeholder-product.png",
-      category: product.category || "General",
+      category: ({
+        hoodies: "hoodie", hats: "hat", "t-shirts": "tee", tshirts: "tee",
+        stickers: "sticker", "phone cases": "phone-case", joggers: "jogger",
+        posters: "wall-art", tumblers: "mug", backpacks: "bag",
+      })[String(product.category || "General").toLowerCase()] || product.category || "General",
       tags: Array.isArray(product.tags) ? product.tags : [],
       active: product.active !== false
     };
@@ -352,7 +332,7 @@ class NLBLShopLoader {
      return `
        <div class="product-card quantum-card fade-in" data-product-id="${product.id}">
          <div class="product-image-wrap">
-           <img src="${imageUrl}" alt="${this.escapeHtml(product.name)}" loading="lazy" onerror="handleProductImageError(this)">
+           <img src="${imageUrl}" alt="${this.escapeHtml(product.name)}" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="handleProductImageError(this)">
            <div class="product-overlay">
              <button class="quick-view" data-id="${product.id}">Quick View</button>
            </div>
@@ -362,7 +342,7 @@ class NLBLShopLoader {
            ${tagsHtml}
            <h3 class="product-title">${this.escapeHtml(product.name)}</h3>
            <p class="product-category">${this.escapeHtml(product.category)}</p>
-           <p class="product-description">${this.formatDescription(product.description)}</p>
+           <p class="product-description">${this.cardDescription(product.description)}</p>
            <div class="product-price">${priceDisplay}</div>
            <div class="product-actions">
              <button class="paypal-buy-now-btn" data-id="${product.id}">PayPal</button>
@@ -419,8 +399,28 @@ class NLBLShopLoader {
   // everything shows them as visible text; rendering them raw would allow
   // arbitrary HTML. So escape first, then let only <br> line breaks back
   // through as real line breaks.
+  // Printify descriptions contain raw HTML (<p>, <strong>, <br/>...).
+  // Strip every tag to plain text (decoding entities) so cards and the
+  // modal never show markup; line breaks survive as <br> in the modal.
+  plainDescription(text) {
+    const el = document.createElement("textarea");
+    el.innerHTML = String(text || "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
+      .replace(/<[^>]*>/g, "");
+    return el.value.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
   formatDescription(text) {
-    return this.escapeHtml(text).replace(/&lt;br\s*\/?&gt;/gi, "<br>");
+    return this.escapeHtml(this.plainDescription(text)).replace(/\n/g, "<br>");
+  }
+
+  // Card blurb: plain text cut at a word boundary, never mid-word/mid-tag.
+  cardDescription(text) {
+    const plain = this.plainDescription(text).replace(/\s+/g, " ");
+    if (plain.length <= 140) return this.escapeHtml(plain);
+    const cut = plain.slice(0, 140);
+    return this.escapeHtml(cut.slice(0, cut.lastIndexOf(" ")).trimEnd()) + "…";
   }
 
   // "All Over" must match "All-over print" / "AOP": normalize hyphens and

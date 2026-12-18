@@ -51,6 +51,29 @@ async function loadLocalCatalog() {
 // shop and the bulk creator never disagree on what a product costs.
 export function classifyProduct(title, tags = []) {
   const t = `${title || ''} ${(Array.isArray(tags) ? tags : []).join(' ')}`.toLowerCase();
+  // Title-first product-type rules (Dec 18 QA): tags alone mislabelled
+  // pet beds, aprons, necklaces, pillows etc. as 'tee' (the fallback),
+  // skirts as 'dress' (tag "Skirts & Dresses") and a tote as 'hat'.
+  // The title names the actual blueprint, so it wins for these types.
+  const titleLc = String(title || '').toLowerCase();
+  const titleHas = (...words) => words.some((w) => titleLc.includes(w));
+  if (titleHas('keychain', 'keyring')) return { type: 'keychain', basePrice: 1499 };
+  if (titleHas('necklace', 'pendant', 'bracelet', 'bangle', 'cufflink', 'anklet', 'signet ring', 'medallion', 'circle charm')) return { type: 'jewelry', basePrice: 2999 };
+  if (titleHas('pet bed', 'pet bandana', 'pet tag', 'pet bowl', 'bandana')) return { type: 'pet', basePrice: 2499 };
+  if (titleHas('pillow')) return { type: 'pillow', basePrice: 2999 };
+  if (titleHas('apron', 'cutting board', 'pint glass', 'whiskey glass')) return { type: 'kitchen', basePrice: 2499 };
+  if (titleHas('car seat', 'car mats', 'license plate')) return { type: 'car', basePrice: 3999 };
+  if (titleHas('tapestry', 'wall clock', 'wall calendar', 'flag')) return { type: 'wall-art', basePrice: 2999 };
+  if (titleHas('journal', 'notebook', 'postcard', 'playing cards', 'wrapping paper', 'jigsaw puzzle')) return { type: 'stationery', basePrice: 1999 };
+  if (titleHas('passport', 'wallet', 'luggage tag')) return { type: 'wallet', basePrice: 2199 };
+  if (titleHas('shower curtain', 'window curtain', 'duvet', 'comforter', 'bath mat', 'doormat', 'area rug', 'hand towel', 'beach towel')) return { type: 'home-decor', basePrice: 3499 };
+  if (titleHas('mouse pad', 'laptop sleeve', 'umbrella', 'scarf', 'neck gaiter', 'arm sleeve', 'watch band', 'pin buttons', 'magnets', 'ornament', 'coaster', 'accessory pouch', 'yoga mat')) return { type: 'accessories', basePrice: 1999 };
+  if (titleHas('skirt')) return { type: 'skirt', basePrice: 3999 };
+  if (titleHas('insulated bottle', 'water bottle')) return { type: 'mug', basePrice: 2999 };
+  if (titleHas('tote')) return { type: 'bag', basePrice: 2999 };
+  if (titleHas('snapback')) return { type: 'hat', basePrice: 2999 };
+  if (titleHas('swim trunks')) return { type: 'swimwear', basePrice: 3999 };
+  if (/\bsweats\b/.test(titleLc)) return { type: 'jogger', basePrice: 4499 };
   if (t.includes('legging') || t.includes('lounge pant') || t.includes('yoga pant')) return { type: 'leggings', basePrice: 3499 };
   // New categories (Dec 2026). Order matters here too: pajama and shorts
   // must hit BEFORE the jogger branch — "Men's Jogger Shorts" contains

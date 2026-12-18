@@ -969,8 +969,15 @@ body.memorial-mode .product-card::before {
 .cart-subtotal-row {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
   font-weight: 600;
   margin-bottom: 0.75rem;
+}
+.cart-subtotal-row #cart-subtotal {
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .cart-foot .btn-primary {
@@ -982,3 +989,37 @@ body.memorial-mode .product-card::before {
   cursor: not-allowed;
 }
 
+
+/* Dec 18 QA fixes */
+/* Add-to-cart toast must sit above the quick-view modal (z 130) and
+   PayPal panel (z 140), not hidden behind them. */
+.notification,
+.error-notification {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  z-index: 300;
+  max-width: min(92vw, 480px);
+  padding: 0.8rem 1.2rem;
+  border-radius: 999px;
+  background: rgba(26, 10, 46, 0.96);
+  border: 1px solid rgba(212, 175, 55, 0.7);
+  color: #ffe9a8;
+  font-size: 0.92rem;
+  text-align: center;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.error-notification { border-color: rgba(248, 113, 113, 0.8); color: #fecaca; }
+/* Card image skeleton: shimmer placeholder + fade-in, so toggling a
+   filter/sort never shows blank dark boxes while mockups reload. */
+.product-image-wrap {
+  aspect-ratio: 1 / 1;
+  background: linear-gradient(110deg, rgba(30,27,75,.9) 8%, rgba(76,29,149,.55) 18%, rgba(30,27,75,.9) 33%);
+  background-size: 200% 100%;
+  animation: nlbl-skeleton 1.4s linear infinite;
+}
+@keyframes nlbl-skeleton { to { background-position-x: -200%; } }
+.product-image-wrap img { opacity: 0; }
+.product-image-wrap img.loaded { opacity: 1; }
