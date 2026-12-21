@@ -59,7 +59,7 @@ export function classifyProduct(title, tags = []) {
   const titleHas = (...words) => words.some((w) => titleLc.includes(w));
   if (titleHas('jewelry box','jewellery box','ring box')) return { type: 'jewelry', basePrice: 4999 };
   if (titleHas('magnet')) return { type: 'accessories', basePrice: 999 };
-  if (titleHas('earring','ring','charm')) return { type: 'jewelry', basePrice: 2999 };
+  if (titleHas('earring','charm') || /\bring\b/.test(titleLc)) return { type: 'jewelry', basePrice: 2999 };
   if (titleHas('keychain', 'keyring')) return { type: 'keychain', basePrice: 1499 };
   if (titleHas('necklace', 'pendant', 'bracelet', 'bangle', 'cufflink', 'anklet', 'signet ring', 'medallion', 'circle charm')) return { type: 'jewelry', basePrice: 2999 };
   if (titleHas('pet bed', 'pet bandana', 'pet tag', 'pet bowl', 'bandana')) return { type: 'pet', basePrice: 2499 };
