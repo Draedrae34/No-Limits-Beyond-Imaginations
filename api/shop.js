@@ -16,10 +16,10 @@ async function isCacheEnabled() {
   try { await fs.access(CACHE_FLAG_PATH); return true; } catch { return false; }
 }
 async function saveCatalogCache(catalog) {
-  try { await fs.writeFile(CACHE_FILE_PATH, JSON.stringify({ catalog, cached_at: new Date().toISOString() })); } catch (err) { console.error('Cache save failed:', err.message); }
+  try { await fs.writeFile(CACHE_FILE_PATH, JSON.stringify({ version: 2, catalog, cached_at: new Date().toISOString() })); } catch (err) { console.error('Cache save failed:', err.message); }
 }
 async function loadCatalogCache() {
-  try { const data = JSON.parse(await fs.readFile(CACHE_FILE_PATH, 'utf-8')); return data.catalog || []; } catch { return null; }
+  try { const data = JSON.parse(await fs.readFile(CACHE_FILE_PATH, 'utf-8')); return data.version === 2 ? (data.catalog || []) : null; } catch { return null; }
 }
 
 async function loadLocalCatalog() {
@@ -57,6 +57,9 @@ export function classifyProduct(title, tags = []) {
   // The title names the actual blueprint, so it wins for these types.
   const titleLc = String(title || '').toLowerCase();
   const titleHas = (...words) => words.some((w) => titleLc.includes(w));
+  if (titleHas('jewelry box','jewellery box','ring box')) return { type: 'jewelry', basePrice: 4999 };
+  if (titleHas('magnet')) return { type: 'accessories', basePrice: 999 };
+  if (titleHas('earring','ring','charm')) return { type: 'jewelry', basePrice: 2999 };
   if (titleHas('keychain', 'keyring')) return { type: 'keychain', basePrice: 1499 };
   if (titleHas('necklace', 'pendant', 'bracelet', 'bangle', 'cufflink', 'anklet', 'signet ring', 'medallion', 'circle charm')) return { type: 'jewelry', basePrice: 2999 };
   if (titleHas('pet bed', 'pet bandana', 'pet tag', 'pet bowl', 'bandana')) return { type: 'pet', basePrice: 2499 };
@@ -245,6 +248,8 @@ const VARSITY_MOCKUP_OVERRIDES = {
 
 // full-catalog fetch and the single-page fetch (the shop loads page by
 // page so it renders incrementally instead of waiting for all 353).
+const INTERNAL_TAG = /catalog upgrade|proof|internal|draft|b1[ab]\b|nlblitmw/i;
+function isPublished(p) { return !!(p && p.external && (p.external.id || p.external.handle)); }
 function mapPrintifyProduct(p, fallbackImage) {
   const { type, basePrice } = classifyProduct(p.title, p.tags);
   // Display image: it must show where the design actually is, never a
@@ -307,7 +312,8 @@ function mapPrintifyProduct(p, fallbackImage) {
     variants: variants.map(v => ({ id: v.id, title: v.title, price: v.price, is_enabled: v.is_enabled })),
     image,
     images,
-    tags: [...(p.tags || []), ...(fallbackImage ? ['Galaxy', 'No Limits'] : [])],
+    tags: (p.tags || []).filter(t => !INTERNAL_TAG.test(String(t))),
+    published: true,
     inStock: true,
   };
 }
@@ -317,7 +323,7 @@ async function fetchPrintifyCatalog() {
   const items = await fetchAllShopProducts();
   const logos = loadLogos();
   const fallbackImage = logos[0]?.publicUrl || null;
-  return items.map(p => mapPrintifyProduct(p, fallbackImage));
+  return items.filter(isPublished).map(p => mapPrintifyProduct(p, fallbackImage));
 }
 
 // Fetches ONE Printify page (for the shop's incremental load). One page is
@@ -329,7 +335,8 @@ async function fetchShopProductsPage(page, limit = 50) {
   const items = data.data || data || [];
   const logos = loadLogos();
   const fallbackImage = logos[0]?.publicUrl || null;
-  return items.map(p => mapPrintifyProduct(p, fallbackImage));
+  // Published-only: unpublished proofs/rejected pieces must never be buyable.
+  return { products: items.filter(isPublished).map(p => mapPrintifyProduct(p, fallbackImage)), rawCount: items.length };
 }
 
 // Fallback base price (cents) when a product has no variant pricing
@@ -402,7 +409,7 @@ async function getMergedCatalogFresh(cacheMode) {
   // products (e.g. "NLBL No Limits Zodiac Tee" twice, near-duplicate Purple
   // Nebula tees). Keep the first occurrence so the shop doesn't show twins.
   const seenTitles = new Set();
-  const deduped = printifyProducts.filter(p => {
+  const deduped = printifyProducts.filter(p => p.published !== false).filter(p => {
     const key = String(p.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     if (!key || seenTitles.has(key)) return false;
     seenTitles.add(key);
@@ -462,7 +469,8 @@ const actions = {
     const page = parseInt(req.query.page, 10);
     if (Number.isFinite(page) && page >= 1) {
       const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 50);
-      let products = await fetchShopProductsPage(page, limit);
+      const pageResult = await fetchShopProductsPage(page, limit);
+      let products = pageResult.products;
       // Apply the same DB overrides (featured / local price / active) the
       // full catalog gets — one fast query.
       try {
@@ -477,7 +485,7 @@ const actions = {
       } catch (err) {
         console.warn('Product overrides unavailable, serving page without DB overrides:', err.message);
       }
-      const hasMore = products.length >= limit;
+      const hasMore = pageResult.rawCount >= limit;
       res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=86400');
       return res.status(200).json({ success: true, products, page, hasMore, cacheMode });
     }

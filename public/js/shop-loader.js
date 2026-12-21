@@ -59,6 +59,7 @@ class NLBLShopLoader {
     this.sortMode = params.get("sort") || "featured";
     this.maxPrice = Number(params.get("maxPrice")) || null;
     this.deepLinkProductId = params.get("product") || null;
+    this.visibleLimit = 48; this.renderedCount = 0;
 
     this.init();
   }
@@ -181,7 +182,7 @@ class NLBLShopLoader {
         this.appendProducts(fresh);
         this.renderCategoryOptions();
         this.updateLoadingProgress();
-        if (!apiData.hasMore || items.length < limit) { stop = true; break; }
+        if (!apiData.hasMore) { stop = true; break; }
         }
         if (stop) break;
         page += 4;
@@ -210,10 +211,11 @@ class NLBLShopLoader {
     const loadingEl = container.querySelector(".shop-loading");
     if (loadingEl) loadingEl.remove();
     const visible = newProducts.filter((p) => this.matchesCurrentView(p));
-    if (!visible.length) return;
-    container.insertAdjacentHTML("beforeend", visible.map((p) => this.createProductCard(p)).join(""));
-    // Event delegation (attachCardListeners) already covers new cards.
-    this.updateProductCount(document.querySelectorAll(".product-card").length);
+    const room = Math.max(0, this.visibleLimit - this.renderedCount);
+    const slice = visible.slice(0, room);
+    if (slice.length) container.insertAdjacentHTML("beforeend", slice.map((p) => this.createProductCard(p)).join(""));
+    this.renderedCount = document.querySelectorAll(".product-card").length;
+    this.updateLoadMore();
   }
 
   // Honest loading state: shows how many products are on the page so far.
@@ -231,7 +233,26 @@ class NLBLShopLoader {
       grid.innerHTML = '<p class="no-products">No products found.</p>';
       return;
     }
-    this.updateProductCount(document.querySelectorAll(".product-card").length);
+    this.renderedCount = document.querySelectorAll(".product-card").length;
+    this.updateLoadMore();
+  }
+
+  updateLoadMore() {
+    const total = this.products.filter((p) => this.matchesCurrentView(p)).length;
+    this.updateProductCount(Math.min(this.renderedCount, total), total);
+    let btn = document.getElementById("load-more-btn");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "load-more-btn"; btn.type = "button"; btn.className = "btn-primary";
+      btn.style.cssText = "display:block;margin:1.5rem auto;min-height:48px;padding:.8rem 2rem;";
+      btn.addEventListener("click", () => { this.visibleLimit += 48; this.renderProducts(this.currentFilter, true); });
+      const grid = this.getGridContainer(); if (grid) grid.after(btn);
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver((es) => { if (es[0].isIntersecting && btn.style.display !== "none") btn.click(); }, { rootMargin: "600px" }).observe(btn);
+      }
+    }
+    btn.style.display = this.renderedCount < total ? "block" : "none";
+    btn.textContent = `Load more (${total - this.renderedCount} remaining)`;
   }
 
   // Whether a product belongs in the current view: the active category
@@ -284,7 +305,7 @@ class NLBLShopLoader {
         stickers: "sticker", "phone cases": "phone-case", joggers: "jogger",
         posters: "wall-art", tumblers: "mug", backpacks: "bag",
       })[String(product.category || "General").toLowerCase()] || product.category || "General",
-      tags: Array.isArray(product.tags) ? product.tags : [],
+      tags: (Array.isArray(product.tags) ? product.tags : []).filter(t => !/catalog upgrade|proof|internal|draft|nlblitmw/i.test(String(t))),
       active: product.active !== false
     };
   }
@@ -313,21 +334,19 @@ class NLBLShopLoader {
     });
   }
 
-  updateProductCount(count) {
+  updateProductCount(count, total) {
     const countEl = document.getElementById("product-count");
     if (!countEl) return;
     countEl.style.display = "block";
-    countEl.innerHTML = `Showing <span>${count}</span> product${count === 1 ? "" : "s"}`;
+    countEl.innerHTML = total && total !== count
+      ? `Showing <span>${count}</span> of <span>${total}</span> products`
+      : `Showing <span>${count}</span> product${count === 1 ? "" : "s"}`;
   }
 
   createProductCard(product) {
     const imageUrl = this.getImageUrl(product.image_url);
     const priceDisplay = this.formatPrice(product.price);
-    const tagsHtml = product.tags.length
-      ? `<div class="product-tags-inline">${product.tags
-          .map((tag) => `<span class="product-tag-chip">${this.escapeHtml(tag)}</span>`)
-          .join("")}</div>`
-      : "";
+    const tagsHtml = ""; // tags hidden: internal/proof tags must not show
 
      return `
        <div class="product-card quantum-card fade-in" data-product-id="${product.id}">
@@ -360,18 +379,19 @@ class NLBLShopLoader {
     return arr;
   }
 
-  renderProducts(filter = "all") {
+  renderProducts(filter = "all", keepLimit = false) {
+    if (!keepLimit) this.visibleLimit = 48;
     const container = this.getGridContainer();
     if (!container) return;
 
     const filtered = this.sortedProducts(this.products.filter(p => this.matchesCurrentView(p)));
 
     container.innerHTML = filtered.length
-      ? filtered.map(p => this.createProductCard(p)).join("")
+      ? filtered.slice(0, this.visibleLimit).map(p => this.createProductCard(p)).join("")
       : '<p class="no-products">No products found in this category.</p>';
-
+    this.renderedCount = document.querySelectorAll(".product-card").length;
     this.attachCardListeners();
-    this.updateProductCount(filtered.length);
+    this.updateLoadMore();
   }
 
   getImageUrl(imagePath) {
