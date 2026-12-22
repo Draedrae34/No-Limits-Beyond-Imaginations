@@ -21,6 +21,55 @@ function getSql() {
   return sqlClient;
 }
 
+// Stop-loss (2026-12-22): the order INSERT referenced columns
+// (variant_id/payer_email/status/discount_code) that no migration ever
+// created, so a missing column threw AFTER PayPal capture and Printify
+// fulfillment was never reached — paid, nothing shipped. Lazily ensure the
+// table/columns exist before inserting. Every statement is guarded: a
+// schema hiccup must never strand a captured payment.
+let ordersSchemaEnsured = false;
+async function ensureOrdersSchema() {
+  if (ordersSchemaEnsured) return;
+  const sql = getSql();
+  try {
+    await sql`
+      CREATE TABLE IF NOT EXISTS orders (
+        id BIGSERIAL PRIMARY KEY,
+        paypal_order_id TEXT,
+        product_id TEXT,
+        variant_id BIGINT,
+        amount TEXT,
+        status TEXT,
+        payer_email TEXT,
+        discount_code TEXT,
+        printify_order_id TEXT,
+        fulfillment_status TEXT,
+        created_at TIMESTAMPTZ DEFAULT now()
+      )`;
+  } catch (e) { console.error('orders CREATE TABLE IF NOT EXISTS failed:', e.message); }
+  const alters = [
+    () => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS variant_id BIGINT`,
+    () => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payer_email TEXT`,
+    () => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS status TEXT`,
+    () => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_code TEXT`,
+    () => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS printify_order_id TEXT`,
+    () => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS fulfillment_status TEXT`,
+    () => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now()`,
+  ];
+  for (const alter of alters) {
+    try { await alter(); }
+    catch (e) { console.error('orders ADD COLUMN failed:', e.message); }
+  }
+  // Unique index so a retried log-order call cannot double-insert (the
+  // INSERT uses ON CONFLICT DO NOTHING). Guarded separately: pre-existing
+  // duplicate paypal_order_id rows would make index creation fail, and
+  // that must not break checkout.
+  try {
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS orders_paypal_order_id_uidx ON orders (paypal_order_id)`;
+  } catch (e) { console.warn('orders unique index not created (duplicates?):', e.message); }
+  ordersSchemaEnsured = true;
+}
+
 // Real PayPal REST credentials are ~80 characters. The stored client ID was
 // once a truncated copy ending in "..." (24 chars) — the endpoint returned
 // it with HTTP 200, the shop loaded the PayPal SDK with it, PayPal answered
@@ -86,14 +135,14 @@ async function createPrintifyOrder(productID, variantID, paypalOrder) {
   const orderData = {
     external_id: paypalOrder.id,
     label: `Silent Spirits Order: ${paypalOrder.id}`,
-    line_items: [{ product_id: productID, variant_id: variantID, quantity: 1 }],
+    line_items: [{ product_id: productID, variant_id: variantID != null && variantID !== '' && Number.isFinite(Number(variantID)) ? Number(variantID) : variantID, quantity: 1 }],
     shipping_method: 1,
     send_shipping_notification: true,
     address_to: {
       first_name: nameParts[0],
       last_name: nameParts.slice(1).join(' ') || 'Customer',
       email: paypalOrder.payer?.email_address || '',
-      phone: "",
+      phone: paypalOrder.payer?.phone?.phone_number?.national_number || '',
       country: address.country_code,
       region: address.admin_area_1,
       city: address.admin_area_2,
@@ -165,8 +214,12 @@ export default async function handler(req, res) {
       const DISCOUNT_CODES = { FOUNDING10: 0.10 };
       const code = String(discountCode || '').trim().toUpperCase();
       const discountRate = DISCOUNT_CODES[code] || 0;
+      // Stop-loss: an unknown code must NOT reject here — the money is
+      // already captured. Treat it as no discount (expected = full price)
+      // and let the amount check below decide. A stale/invalid code in
+      // localStorage previously stranded paid orders at this line.
       if (code && !discountRate) {
-        return res.status(400).json({ success: false, error: 'That discount code is not valid.' });
+        console.warn(`Unknown discount code "${code}" on captured order ${orderID}; treating as full price.`);
       }
       let expectedCents = null;
       try {
@@ -186,37 +239,83 @@ export default async function handler(req, res) {
       if (paypalOrder.status !== 'COMPLETED') {
         return res.status(400).json({ success: false, error: 'Payment verification failed or amount mismatch' });
       }
-      if (expectedCents !== null) {
-        // Authoritative check (also closes the old client-amount tamper hole
-        // whenever Printify can price the variant).
-        if (capturedCents !== expectedCents) {
-          return res.status(400).json({ success: false, error: 'Payment verification failed or amount mismatch' });
-        }
-      } else if (discountRate) {
-        // A discount we cannot price-verify is never honored blind.
-        return res.status(400).json({ success: false, error: 'Could not verify the discount for this item. Please contact us and we will make it right.' });
-      } else if (capturedCents !== Math.round(Number(amount) * 100)) {
-        return res.status(400).json({ success: false, error: 'Payment verification failed or amount mismatch' });
+      // Stop-loss amount check: this runs AFTER capture, so reject only a
+      // clear underpayment. 1-2c client/server rounding differences
+      // (dollars*0.9 vs cents*0.9) and overpayments must fulfill, not
+      // strand a paid buyer. A Printify price-lookup failure (including
+      // for FOUNDING10) falls back to the client-stated amount with the
+      // same underpayment-only rule instead of rejecting outright.
+      const TOLERANCE_CENTS = 2;
+      const referenceCents = expectedCents !== null
+        ? expectedCents
+        : Math.round(Number(amount) * 100);
+      if (!Number.isFinite(capturedCents) || capturedCents <= 0
+          || (Number.isFinite(referenceCents) && referenceCents > 0
+              && capturedCents < referenceCents - TOLERANCE_CENTS)) {
+        console.error(`Amount check failed for ${orderID}: captured=${capturedCents}c reference=${referenceCents}c expected=${expectedCents}c code=${code || 'none'}`);
+        return res.status(400).json({ success: false, error: `Payment received but the amount could not be verified. Do NOT pay again — contact us with your PayPal order ID: ${orderID}` });
+      }
+      if (expectedCents === null) {
+        console.warn(`Printify price lookup unavailable for ${orderID}; accepted captured ${capturedCents}c against client amount.`);
       }
 
-      // 2. Log order to Neon Database (discount_code column added lazily)
+      // 2. Log order to Neon. Schema is ensured first (see
+      // ensureOrdersSchema). A DB failure here must NOT block fulfillment:
+      // the buyer has paid, so log loudly and still place the Printify
+      // order (its external_id is the PayPal order ID, so it stays
+      // traceable even without the DB row).
+      const variantIdValue = variantID != null && variantID !== '' && Number.isFinite(Number(variantID)) ? Number(variantID) : variantID;
+      let alreadyFulfilledId = null;
       try {
-        await getSql()`ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_code TEXT`;
+        await ensureOrdersSchema();
+        const existing = await getSql()`
+          SELECT printify_order_id FROM orders
+          WHERE paypal_order_id = ${orderID} AND printify_order_id IS NOT NULL
+          LIMIT 1`;
+        if (existing.length) alreadyFulfilledId = existing[0].printify_order_id;
         await getSql()`
-          INSERT INTO orders (paypal_order_id, product_id, variant_id, amount, status, payer_email, discount_code)
-          VALUES (${orderID}, ${productID}, ${variantID}, ${capturedAmount}, ${paypalOrder.status}, ${paypalOrder.payer?.email_address || ''}, ${code || null})
+          INSERT INTO orders (paypal_order_id, product_id, variant_id, amount, status, payer_email, discount_code, fulfillment_status)
+          VALUES (${orderID}, ${productID}, ${variantIdValue}, ${capturedAmount}, ${paypalOrder.status}, ${paypalOrder.payer?.email_address || ''}, ${discountRate ? code : null}, 'pending')
+          ON CONFLICT DO NOTHING
         `;
       } catch (e) {
-        await getSql()`
-          INSERT INTO orders (paypal_order_id, product_id, variant_id, amount, status, payer_email)
-          VALUES (${orderID}, ${productID}, ${variantID}, ${capturedAmount}, ${paypalOrder.status}, ${paypalOrder.payer?.email_address || ''})
-        `;
+        console.error(`Order DB log failed for ${orderID} (continuing to fulfillment):`, e.message);
+      }
+      if (alreadyFulfilledId) {
+        return res.status(200).json({ success: true, message: 'Payment verified and fulfillment already triggered.', printifyOrderId: alreadyFulfilledId });
       }
 
-      // 3. Automate fulfillment with Printify
-      await createPrintifyOrder(productID, variantID, paypalOrder);
+      // 3. Automate fulfillment with Printify — and CHECK the response.
+      // Previously the fetch result was never inspected, so a Printify
+      // rejection was swallowed and the buyer was told "success" with
+      // nothing ever shipped.
+      let printifyOrderId = null;
+      try {
+        const printifyRes = await createPrintifyOrder(productID, variantIdValue, paypalOrder);
+        const printifyBody = await printifyRes.text();
+        if (!printifyRes.ok) {
+          throw new Error(`Printify order creation failed: HTTP ${printifyRes.status} ${printifyBody.slice(0, 500)}`);
+        }
+        try { printifyOrderId = JSON.parse(printifyBody)?.id || null; } catch (e) { /* non-JSON 2xx */ }
+      } catch (e) {
+        console.error(`Fulfillment failed for paid order ${orderID}:`, e.message);
+        try {
+          await getSql()`UPDATE orders SET fulfillment_status = 'failed' WHERE paypal_order_id = ${orderID}`;
+        } catch (dbErr) { console.error('Could not mark fulfillment failed:', dbErr.message); }
+        return res.status(502).json({
+          success: false,
+          orderID,
+          error: `Payment received — do NOT pay again. We hit a fulfillment problem and will make it right; contact us with your PayPal order ID: ${orderID}`,
+        });
+      }
+      try {
+        await getSql()`
+          UPDATE orders
+          SET fulfillment_status = 'submitted', printify_order_id = ${printifyOrderId}
+          WHERE paypal_order_id = ${orderID}`;
+      } catch (e) { console.error(`Could not store Printify order id for ${orderID}:`, e.message); }
 
-      return res.status(200).json({ success: true, message: 'Payment verified and fulfillment triggered.' });
+      return res.status(200).json({ success: true, message: 'Payment verified and fulfillment triggered.', printifyOrderId });
     }
 
 

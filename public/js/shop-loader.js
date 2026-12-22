@@ -633,16 +633,28 @@ class NLBLShopLoader {
   // FOUNDING10 — Founding 100 first-order code, 10% off. The server
   // re-verifies the discounted amount against Printify's variant price.
   getDiscountCode() {
-    try { return (localStorage.getItem("nlbl-discount") || "").toUpperCase(); } catch (e) { return ""; }
+    // Only FOUNDING10 is ever valid. A stale/invalid code persisted in
+    // localStorage used to be sent to the server after capture and reject
+    // a paid order — clear anything else on sight.
+    try {
+      const saved = (localStorage.getItem("nlbl-discount") || "").trim().toUpperCase();
+      if (saved === "FOUNDING10") return saved;
+      if (saved) localStorage.removeItem("nlbl-discount");
+      return "";
+    } catch (e) { return ""; }
   }
   discountRate() { return this.getDiscountCode() === "FOUNDING10" ? 0.10 : 0; }
   applyDiscount(amount) {
-    return Math.round(amount * (1 - this.discountRate()) * 100) / 100;
+    // Integer-cents math, matching the server (Math.round(cents * 0.9)).
+    // Float dollars*0.9 could land 1c off the server's expected amount.
+    const cents = Math.round(Number(amount) * 100);
+    return Math.round(cents * (1 - this.discountRate())) / 100;
   }
   setDiscountCode(code) {
     const clean = String(code || "").trim().toUpperCase();
     try {
-      if (clean) localStorage.setItem("nlbl-discount", clean);
+      // Persist only the one valid code; never store invalid codes.
+      if (clean === "FOUNDING10") localStorage.setItem("nlbl-discount", clean);
       else localStorage.removeItem("nlbl-discount");
     } catch (e) {}
     this.renderCart();
@@ -1100,41 +1112,57 @@ class NLBLShopLoader {
         },
         onApprove: async (data, actions) => {
           status.textContent = "Capturing your payment...";
-          const order = await actions.order.capture();
+          let order = null;
+          try {
+            order = await actions.order.capture();
 
-          const response = await fetch("/api/payments", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: "paypal-log-order",
-              orderID: order.id,
-              productID: product.id,
-              variantID: variantId,
-              amount: this.applyDiscount(this.getCheckoutPrice(product, variant)),
-              discountCode: this.getDiscountCode() || undefined,
-            }),
-          });
+            const variantIdNum = Number(variantId);
+            const response = await fetch("/api/payments", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "paypal-log-order",
+                orderID: order.id,
+                productID: product.id,
+                variantID: Number.isFinite(variantIdNum) && variantId !== "" ? variantIdNum : variantId,
+                amount: this.applyDiscount(this.getCheckoutPrice(product, variant)),
+                discountCode: this.getDiscountCode() || undefined,
+              }),
+            });
 
-          const result = await response.json();
-          if (result.success) {
-            status.textContent = "Payment successful! Thank you.";
-            this.showNotification(`Success: ${product.name} ordered.`);
-            // Remember the completed order for the thank-you page.
-            this.lastCompletedOrder = { orderId: order.id, productName: product.name };
-            if (typeof this.onOrderComplete === "function") {
-              // Cart checkout: hand the line to the chain — the final line
-              // redirects to the thank-you page when the chain finishes.
-              const cb = this.onOrderComplete;
-              this.onOrderComplete = null;
-              cb();
+            const result = await response.json().catch(() => ({}));
+            if (result.success) {
+              status.textContent = "Payment successful! Thank you.";
+              this.showNotification(`Success: ${product.name} ordered.`);
+              // Remember the completed order for the thank-you page.
+              this.lastCompletedOrder = { orderId: order.id, productName: product.name };
+              if (typeof this.onOrderComplete === "function") {
+                // Cart checkout: hand the line to the chain — the final line
+                // redirects to the thank-you page when the chain finishes.
+                const cb = this.onOrderComplete;
+                this.onOrderComplete = null;
+                cb();
             } else {
               // Single buy-now: send the buyer to the thank-you page.
               this.redirectToSuccess();
             }
-          } else {
-            status.textContent = "Payment capture failed. Please try again.";
+            } else {
+              // Capture already happened: NEVER tell the buyer to try
+              // again (that invites a double payment).
+              status.textContent = `Payment may have gone through — do NOT pay again. Contact us with your PayPal order ID: ${order.id}`;
+              this.onOrderComplete = null;
+              this.showError(result.error || "Payment received but fulfillment hit a problem. Do not pay again.");
+            }
+          } catch (err) {
+            console.error("PayPal capture/log-order error:", err);
             this.onOrderComplete = null;
-            this.showError(result.error || "PayPal payment failed");
+            if (order && order.id) {
+              status.textContent = `Payment may have gone through — do NOT pay again. Contact us with your PayPal order ID: ${order.id}`;
+              this.showError("Payment may have gone through. Do not pay again — contact us with your PayPal order ID.");
+            } else {
+              status.textContent = "Payment could not be completed. Please try again.";
+              this.showError("PayPal payment failed");
+            }
           }
         },
         onCancel: () => {
