@@ -162,6 +162,31 @@ async function createPrintifyOrder(productID, variantID, paypalOrder) {
   });
 }
 
+// CRITICAL (2026-12-22): creating a Printify order via the API leaves it
+// ON-HOLD — it does not enter production, print, or ship until
+// send_to_production is called. The old flow created the order, told the
+// buyer "fulfillment triggered", and the piece sat on-hold forever.
+// This must run after order creation (the created order carries its
+// calculated costs) and its response must be checked like creation's.
+async function sendPrintifyOrderToProduction(printifyOrderId) {
+  const shopId = process.env.PRINTIFY_SHOP_ID;
+  const apiKey = process.env.PRINTIFY_API_KEY;
+  if (!shopId || !apiKey) {
+    throw new Error('Printify is not configured (PRINTIFY_SHOP_ID / PRINTIFY_API_KEY) — cannot send order to production');
+  }
+  if (!printifyOrderId) {
+    throw new Error('No Printify order id — cannot send to production');
+  }
+  return await fetch(`https://api.printify.com/v1/shops/${shopId}/orders/${encodeURIComponent(printifyOrderId)}/send_to_production.json`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({})
+  });
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -266,13 +291,22 @@ export default async function handler(req, res) {
       // traceable even without the DB row).
       const variantIdValue = variantID != null && variantID !== '' && Number.isFinite(Number(variantID)) ? Number(variantID) : variantID;
       let alreadyFulfilledId = null;
+      let existingPrintifyOrderId = null;
       try {
         await ensureOrdersSchema();
         const existing = await getSql()`
-          SELECT printify_order_id FROM orders
+          SELECT printify_order_id, fulfillment_status FROM orders
           WHERE paypal_order_id = ${orderID} AND printify_order_id IS NOT NULL
           LIMIT 1`;
-        if (existing.length) alreadyFulfilledId = existing[0].printify_order_id;
+        if (existing.length) {
+          existingPrintifyOrderId = existing[0].printify_order_id;
+          // Only a SUBMITTED (sent-to-production) order counts as done.
+          // A created-but-on-hold order must be retried through
+          // send_to_production below, never reported as fulfilled.
+          if (existing[0].fulfillment_status === 'submitted') {
+            alreadyFulfilledId = existing[0].printify_order_id;
+          }
+        }
         await getSql()`
           INSERT INTO orders (paypal_order_id, product_id, variant_id, amount, status, payer_email, discount_code, fulfillment_status)
           VALUES (${orderID}, ${productID}, ${variantIdValue}, ${capturedAmount}, ${paypalOrder.status}, ${paypalOrder.payer?.email_address || ''}, ${discountRate ? code : null}, 'pending')
@@ -285,26 +319,53 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true, message: 'Payment verified and fulfillment already triggered.', printifyOrderId: alreadyFulfilledId });
       }
 
-      // 3. Automate fulfillment with Printify — and CHECK the response.
+      // 3. Automate fulfillment with Printify — and CHECK every response.
       // Previously the fetch result was never inspected, so a Printify
       // rejection was swallowed and the buyer was told "success" with
-      // nothing ever shipped.
-      let printifyOrderId = null;
+      // nothing ever shipped. Creation alone is also not enough: an
+      // API-created order sits ON-HOLD until send_to_production, so that
+      // call (after creation + its cost calculation) is part of success.
+      let printifyOrderId = existingPrintifyOrderId;
       try {
-        const printifyRes = await createPrintifyOrder(productID, variantIdValue, paypalOrder);
-        const printifyBody = await printifyRes.text();
-        if (!printifyRes.ok) {
-          throw new Error(`Printify order creation failed: HTTP ${printifyRes.status} ${printifyBody.slice(0, 500)}`);
+        if (!printifyOrderId) {
+          const printifyRes = await createPrintifyOrder(productID, variantIdValue, paypalOrder);
+          const printifyBody = await printifyRes.text();
+          if (!printifyRes.ok) {
+            throw new Error(`Printify order creation failed: HTTP ${printifyRes.status} ${printifyBody.slice(0, 500)}`);
+          }
+          let created = null;
+          try { created = JSON.parse(printifyBody); } catch (e) { /* non-JSON 2xx */ }
+          printifyOrderId = created?.id || null;
+          if (!printifyOrderId) {
+            throw new Error(`Printify order creation returned no order id: ${printifyBody.slice(0, 500)}`);
+          }
+          // Persist the id BEFORE sending to production: if the send
+          // fails, the on-hold order stays traceable/retryable instead
+          // of becoming an orphan nobody can find.
+          try {
+            await getSql()`
+              UPDATE orders
+              SET fulfillment_status = 'created', printify_order_id = ${printifyOrderId}
+              WHERE paypal_order_id = ${orderID}`;
+          } catch (e) { console.error(`Could not store created Printify order id for ${orderID}:`, e.message); }
         }
-        try { printifyOrderId = JSON.parse(printifyBody)?.id || null; } catch (e) { /* non-JSON 2xx */ }
+        const sendRes = await sendPrintifyOrderToProduction(printifyOrderId);
+        const sendBody = await sendRes.text();
+        if (!sendRes.ok) {
+          throw new Error(`Printify send_to_production failed for order ${printifyOrderId}: HTTP ${sendRes.status} ${sendBody.slice(0, 500)}`);
+        }
       } catch (e) {
         console.error(`Fulfillment failed for paid order ${orderID}:`, e.message);
         try {
-          await getSql()`UPDATE orders SET fulfillment_status = 'failed' WHERE paypal_order_id = ${orderID}`;
+          await getSql()`
+            UPDATE orders
+            SET fulfillment_status = 'failed', printify_order_id = ${printifyOrderId}
+            WHERE paypal_order_id = ${orderID}`;
         } catch (dbErr) { console.error('Could not mark fulfillment failed:', dbErr.message); }
         return res.status(502).json({
           success: false,
           orderID,
+          printifyOrderId,
           error: `Payment received — do NOT pay again. We hit a fulfillment problem and will make it right; contact us with your PayPal order ID: ${orderID}`,
         });
       }
