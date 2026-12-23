@@ -299,6 +299,11 @@ class NLBLShopLoader {
       name: product.name || product.title || "Unnamed Product",
       description: product.description || "No description available.",
       price: Number(product.price || firstVariant?.price || 0),
+      // True when variant prices differ: card shows "from $X" (min price).
+      priceVaries: product.priceVaries === true ||
+        (enabledVariants.length > 1 &&
+          Math.max(...enabledVariants.map((v) => v.price)) >
+            Math.min(...enabledVariants.map((v) => v.price))),
       image_url: product.image_url || product.image || product.images?.[0]?.src || product.images?.[0] || "/placeholder-product.png",
       category: ({
         hoodies: "hoodie", hats: "hat", "t-shirts": "tee", tshirts: "tee",
@@ -345,7 +350,7 @@ class NLBLShopLoader {
 
   createProductCard(product) {
     const imageUrl = this.getImageUrl(product.image_url);
-    const priceDisplay = this.formatPrice(product.price);
+    const priceDisplay = (product.priceVaries ? "from " : "") + this.formatPrice(product.price);
     const tagsHtml = ""; // tags hidden: internal/proof tags must not show
 
      return `
@@ -680,8 +685,11 @@ class NLBLShopLoader {
       window.history.replaceState(null, "", url);
     } catch (e) {}
     const variants = this.getEnabledVariants(product);
-    // Default to the first enabled variant (usually the smallest size).
-    this.selectedVariant = variants[0] || null;
+    // Default to the CHEAPEST enabled variant so the modal price matches
+    // the card's "from $X" (first variant is often the largest size).
+    this.selectedVariant = variants.length
+      ? variants.reduce((a, b) => (Number(b.price) < Number(a.price) ? b : a), variants[0])
+      : null;
 
     const wrapEl = imageEl.closest(".modal-image-wrap");
     const imageUrl = this.getImageUrl(product.image_url);
@@ -732,7 +740,7 @@ class NLBLShopLoader {
           variants
             .map(
               (v, i) =>
-                `<button type="button" class="variant-option${i === 0 ? " selected" : ""}" data-variant-id="${this.escapeHtml(v.id)}">${this.escapeHtml(v.title)} — ${this.formatPrice(v.price)}</button>`
+                `<button type="button" class="variant-option${this.selectedVariant && String(v.id) === String(this.selectedVariant.id) ? " selected" : ""}" data-variant-id="${this.escapeHtml(v.id)}">${this.escapeHtml(v.title)} — ${this.formatPrice(v.price)}</button>`
             )
             .join("");
         variantsEl.querySelectorAll(".variant-option").forEach((btn) => {

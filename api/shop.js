@@ -279,18 +279,18 @@ function mapPrintifyProduct(p, fallbackImage) {
   // Real variant data: first enabled variant drives PayPal checkout (variant_id) and pricing
   const variants = (p.variants || []).filter(v => v.is_enabled !== false);
   const firstVariant = variants[0] || (p.variants || [])[0] || null;
-  // Price parity: when every enabled variant carries the same price, that
-  // IS the product's price — the bulk tool writes one price (the draft
-  // price) to all variants on sync, so the site must show that price, not
-  // a different base-table price. When variants disagree (legacy products
-  // never synced through the tool), use the first enabled variant's price.
+  // Display price = MINIMUM enabled variant price ("from $X"). The first
+  // enabled variant is often the LARGEST size (pet bed first variant
+  // 50x40 $135.99, starts $49.99; Sphinx canvas showed $168.99, starts
+  // $26.99 — Dec 23 2026 price audit, 31 products displayed >$5 above
+  // starting price). Cart/checkout never use this display price: they
+  // charge the selected variant's exact price, and the server
+  // re-verifies against Printify, so FOUNDING10 math is unaffected.
   const enabledPrices = (p.variants || [])
     .filter(v => v.is_enabled !== false && typeof v.price === 'number')
     .map(v => v.price);
-  const uniformPrice = enabledPrices.length && enabledPrices.every((x) => x === enabledPrices[0])
-    ? enabledPrices[0]
-    : null;
-  const priceCents = uniformPrice ?? firstVariant?.price ?? basePrice;
+  const priceCents = enabledPrices.length ? Math.min(...enabledPrices) : (firstVariant?.price ?? basePrice);
+  const priceVaries = enabledPrices.length > 1 && Math.max(...enabledPrices) > priceCents;
   // Image list: when the varsity override applies, the realistic mockup
   // goes first so anything reading images[0] shows the finished jacket.
   const printifyImages = imgs.map(i => i.src).filter(Boolean);
@@ -304,6 +304,7 @@ function mapPrintifyProduct(p, fallbackImage) {
     category: type,
     price: (priceCents / 100).toFixed(2),
     priceCents,
+    priceVaries,
     variant_id: firstVariant?.id || null,
     variantCount: variants.length,
     // Full variant list: the shop's Quick View builds its size picker
